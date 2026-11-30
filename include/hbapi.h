@@ -876,6 +876,11 @@ extern void hb_nestedCloneInit( PHB_NESTED_CLONED pClonedList, void * pValue, PH
 extern void hb_nestedCloneFree( PHB_NESTED_CLONED pClonedList );
 extern void hb_nestedCloneDo( PHB_ITEM pDstItem, PHB_ITEM pSrcItem, PHB_NESTED_CLONED pClonedList );
 extern void hb_hashCloneBody( PHB_ITEM pDest, PHB_ITEM pHash, PHB_NESTED_CLONED pClonedList );
+/* release of nested arrays and hashes in a loop instead of recursion */
+extern void     hb_nestedRelease( PHB_ITEM pItem );
+extern HB_BOOL  hb_hashReleaseDefer( struct _HB_BASEHASH * pBaseHash );
+extern PHB_ITEM hb_hashReleaseNext( struct _HB_BASEHASH * pBaseHash );
+extern void     hb_hashReleaseFinish( struct _HB_BASEHASH * pBaseHash );
 #endif
 
 

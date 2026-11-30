@@ -72,79 +72,129 @@ static HB_BOOL hb_arrayReleaseDefer( PHB_BASEARRAY pBaseArray )
           hb_gcRefDeferFree( pBaseArray );
 }
 
-/* Clear item with nested array. If the array can be taken by
- * hb_arrayReleaseDefer() then it and all nested arrays which can be
- * taken from it are stored in the list and their items are released
- * in a loop. It eliminates recursion which exhausted C stack when deeply
- * nested structures, e.g. linked lists created with arrays, were released.
- * It is not inlined to keep small stack frame of hb_arrayReleaseItems()
- * which is still called recursively for arrays nested in other types
- * of items, e.g. hashes or codeblocks.
- */
-static HB_NOINLINE_ATTR void hb_arrayReleaseNested( PHB_ITEM pArray )
+/* nested array or hash taken by hb_nestedRelease() */
+typedef struct
 {
-   PHB_BASEARRAY pBaseArray = pArray->item.asArray.value;
-   PHB_BASEARRAY * pNested = NULL;
+   void *   pBase;
+   HB_BOOL  fHash;
+} HB_NESTED_RELEASE, * PHB_NESTED_RELEASE;
+
+/* Take nested array or hash from the item if it can be released by
+ * hb_nestedRelease() loop, the item is set to NIL then.
+ */
+static HB_BOOL hb_nestedReleaseTake( PHB_ITEM pItem, PHB_NESTED_RELEASE pNested )
+{
+   if( HB_IS_ARRAY( pItem ) )
+   {
+      if( hb_arrayReleaseDefer( pItem->item.asArray.value ) )
+      {
+         pNested->pBase = ( void * ) pItem->item.asArray.value;
+         pNested->fHash = HB_FALSE;
+         pItem->type = HB_IT_NIL;
+         return HB_TRUE;
+      }
+   }
+   else if( HB_IS_HASH( pItem ) )
+   {
+      if( hb_hashReleaseDefer( pItem->item.asHash.value ) )
+      {
+         pNested->pBase = ( void * ) pItem->item.asHash.value;
+         pNested->fHash = HB_TRUE;
+         pItem->type = HB_IT_NIL;
+         return HB_TRUE;
+      }
+   }
+   return HB_FALSE;
+}
+
+/* Clear item with nested array or hash. If it can be taken by
+ * hb_nestedReleaseTake() then it and all nested arrays and hashes which
+ * can be taken from it are stored in the list and their items are
+ * released in a loop. It eliminates recursion which exhausted C stack
+ * when deeply nested structures, e.g. linked lists created with arrays
+ * and hashes, were released.
+ * It is not inlined to keep small stack frame of the release functions
+ * which are still called recursively for arrays and hashes nested in
+ * other types of items, e.g. codeblocks or objects with destructors.
+ */
+HB_NOINLINE_ATTR void hb_nestedRelease( PHB_ITEM pItem )
+{
+   PHB_NESTED_RELEASE pList = NULL;
+   HB_NESTED_RELEASE current;
    HB_SIZE nSize = 0, nCount = 0;
 
-   if( ! hb_arrayReleaseDefer( pBaseArray ) )
+   if( ! hb_nestedReleaseTake( pItem, &current ) )
    {
-      hb_itemClear( pArray );
+      if( HB_IS_COMPLEX( pItem ) )
+         hb_itemClear( pItem );
       return;
    }
 
-   pArray->type = HB_IT_NIL;
-
    for( ;; )
    {
-      while( pBaseArray->nLen )
+      for( ;; )
       {
-         PHB_ITEM pItem = pBaseArray->pItems + --pBaseArray->nLen;
+         PHB_ITEM pSubItem;
 
-         if( HB_IS_ARRAY( pItem ) &&
-             hb_arrayReleaseDefer( pItem->item.asArray.value ) )
+         if( current.fHash )
+            pSubItem = hb_hashReleaseNext( ( struct _HB_BASEHASH * ) current.pBase );
+         else
          {
-            if( nCount == nSize )
-            {
-               if( nSize == 0 )
-               {
-                  nSize = 16;
-                  pNested = ( PHB_BASEARRAY * ) hb_xgrab( nSize * sizeof( PHB_BASEARRAY ) );
-               }
-               else
-               {
-                  nSize += nSize >> 1;
-                  pNested = ( PHB_BASEARRAY * ) hb_xrealloc( pNested, nSize * sizeof( PHB_BASEARRAY ) );
-               }
-            }
-            pNested[ nCount++ ] = pItem->item.asArray.value;
-            pItem->type = HB_IT_NIL;
+            PHB_BASEARRAY pBaseArray = ( PHB_BASEARRAY ) current.pBase;
+            pSubItem = pBaseArray->nLen ? pBaseArray->pItems + --pBaseArray->nLen : NULL;
          }
-         else if( HB_IS_COMPLEX( pItem ) )
-            hb_itemClear( pItem );
+         if( pSubItem == NULL )
+            break;
+
+         if( nCount == nSize )
+         {
+            if( nSize == 0 )
+            {
+               nSize = 16;
+               pList = ( PHB_NESTED_RELEASE ) hb_xgrab( nSize * sizeof( HB_NESTED_RELEASE ) );
+            }
+            else
+            {
+               nSize += nSize >> 1;
+               pList = ( PHB_NESTED_RELEASE ) hb_xrealloc( pList, nSize * sizeof( HB_NESTED_RELEASE ) );
+            }
+         }
+         if( hb_nestedReleaseTake( pSubItem, &pList[ nCount ] ) )
+            ++nCount;
+         else if( HB_IS_COMPLEX( pSubItem ) )
+            hb_itemClear( pSubItem );
+         else
+            pSubItem->type = HB_IT_NIL;
       }
 
-      /* protection against possible base array resizing in user destructors */
-      if( pBaseArray->pItems )
+      if( current.fHash )
+         hb_hashReleaseFinish( ( struct _HB_BASEHASH * ) current.pBase );
+      else
       {
-         hb_xfree( pBaseArray->pItems );
-         pBaseArray->pItems = NULL;
-         pBaseArray->nAllocated = 0;
+         PHB_BASEARRAY pBaseArray = ( PHB_BASEARRAY ) current.pBase;
+
+         /* protection against possible base array resizing in user destructors */
+         if( pBaseArray->pItems )
+         {
+            hb_xfree( pBaseArray->pItems );
+            pBaseArray->pItems = NULL;
+            pBaseArray->nAllocated = 0;
+         }
       }
 
-      /* the array does not have any items now so its clean-up function
-       * will not call hb_arrayReleaseItems() again
+      /* the array or hash does not have any items now so its clean-up
+       * function will not release them again
        */
-      hb_gcRefFinalize( pBaseArray );
+      hb_gcRefFinalize( current.pBase );
 
       if( nCount == 0 )
          break;
 
-      pBaseArray = pNested[ --nCount ];
+      current = pList[ --nCount ];
    }
 
-   if( pNested )
-      hb_xfree( pNested );
+   if( pList )
+      hb_xfree( pList );
 }
 
 static void hb_arrayReleaseItems( PHB_BASEARRAY pBaseArray )
@@ -155,8 +205,9 @@ static void hb_arrayReleaseItems( PHB_BASEARRAY pBaseArray )
       {
          PHB_ITEM pItem = pBaseArray->pItems + --pBaseArray->nLen;
 
-         if( HB_IS_ARRAY( pItem ) && pItem->item.asArray.value->nLen != 0 )
-            hb_arrayReleaseNested( pItem );
+         if( ( HB_IS_ARRAY( pItem ) && pItem->item.asArray.value->nLen != 0 ) ||
+             HB_IS_HASH( pItem ) )
+            hb_nestedRelease( pItem );
          else if( HB_IS_COMPLEX( pItem ) )
             hb_itemClear( pItem );
       }

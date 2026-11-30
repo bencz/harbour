@@ -155,6 +155,7 @@ PROCEDURE Main_HASH()
    HBTEST THCloneCycles()                                IS ".F./.T./.T./.T./.F./.T./.F."
    HBTEST THAClone()                                     IS ".T./.F./.T./.T."
    HBTEST THDeep( 500 )                                  IS "clone 500/copia/fundo/serial 500/json 500/free"
+   HBTEST THDeepRelease( 100000 )                        IS "OK/2/0/OK/OK"
    HBTEST THWide( 2000 )                                 IS "2668667000/4/.T./.F."
    HBTEST THGCMixed( 20000 )                             IS "13334/OK"
    HBTEST THCompound()                                   IS "BASE/1132/1/2/3/12/BASE/1132"
@@ -1631,3 +1632,54 @@ STATIC FUNCTION KeyProbe( bBlock )
    END SEQUENCE
 
    RETURN cResult
+
+/* release of very deep chains of hashes and arrays, it was recursive
+   and exhausted C stack */
+STATIC FUNCTION THDeepRelease( nDepth )
+
+   LOCAL h, t, c
+
+   h := DeepChain( nDepth )
+   c := iif( Len( h ) == 1, "OK", "bad" )
+   /* the previous chain is released here */
+   h := { "x" => DeepChain( nDepth ), "y" => DeepChain( nDepth ), "z" => 1 }
+   hb_HDel( h, "x" )
+   c += "/" + hb_ntos( Len( h ) )
+   hb_HClear( h )
+   c += "/" + hb_ntos( Len( h ) )
+   t := { DeepChain( nDepth ), 2 }
+   t[ 1 ] := NIL
+   hb_gcAll( .T. )
+   c += "/" + iif( t[ 2 ] == 2, "OK", "bad" )
+
+   RETURN c + "/" + DefaultChain( nDepth )
+
+/* chain of hashes and arrays in default values of hashes */
+STATIC FUNCTION DefaultChain( nDepth )
+
+   LOCAL h := { => }, node := h, i
+
+   FOR i := 1 TO nDepth
+      hb_HDefault( node, iif( i % 2 == 0, { => }, { { => } } ) )
+      node := hb_HDefault( node )
+      IF HB_ISARRAY( node )
+         node := node[ 1 ]
+      ENDIF
+   NEXT
+
+   RETURN iif( HB_ISHASH( node ) .AND. Len( h ) == 0, "OK", "bad" )
+
+STATIC FUNCTION DeepChain( nDepth )
+
+   LOCAL h := { => }, node := h, i
+
+   FOR i := 1 TO nDepth
+      node[ "n" ] := iif( i % 2 == 0, { NIL }, { "v" => i } )
+      node := node[ "n" ]
+      IF HB_ISARRAY( node )
+         node[ 1 ] := { => }
+         node := node[ 1 ]
+      ENDIF
+   NEXT
+
+   RETURN h

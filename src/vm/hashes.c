@@ -204,7 +204,14 @@ static HB_GARBAGE_FUNC( hb_hashGarbageRelease )
          /* small hack for buggy destructors in hash items */
          pBaseHash->iFlags |= HB_HASH_RESORT;
 
-         if( HB_IS_GCITEM( pKey ) && HB_IS_GCITEM( pVal ) )
+         if( HB_IS_ARRAY( pVal ) || HB_IS_HASH( pVal ) )
+         {
+            /* nested arrays and hashes are released in a loop */
+            hb_nestedRelease( pVal );
+            if( HB_IS_COMPLEX( pKey ) )
+               hb_itemClear( pKey );
+         }
+         else if( HB_IS_GCITEM( pKey ) && HB_IS_GCITEM( pVal ) )
          {
             HB_STACK_TLS_PRELOAD
 
@@ -228,8 +235,52 @@ static HB_GARBAGE_FUNC( hb_hashGarbageRelease )
    {
       PHB_ITEM pDefault = pBaseHash->pDefault;
       pBaseHash->pDefault = NULL;
+      if( HB_IS_ARRAY( pDefault ) || HB_IS_HASH( pDefault ) )
+         hb_nestedRelease( pDefault );
       hb_itemRelease( pDefault );
    }
+}
+
+/* functions used by hb_nestedRelease() to release nested arrays and
+ * hashes in a loop instead of recursive calls
+ */
+
+/* takes the last reference to the hash if it can be released by
+ * hb_nestedRelease(), GC will not release it then
+ */
+HB_BOOL hb_hashReleaseDefer( PHB_BASEHASH pBaseHash )
+{
+   return ( pBaseHash->nLen != 0 || pBaseHash->pDefault != NULL ) &&
+          hb_gcRefDeferFree( pBaseHash );
+}
+
+/* returns the next item of hash taken by hb_hashReleaseDefer() which
+ * has to be released, the caller has to set it to NIL (or clear it)
+ */
+PHB_ITEM hb_hashReleaseNext( PHB_BASEHASH pBaseHash )
+{
+   while( pBaseHash->nUsed )
+   {
+      PHB_HASHPAIR pPair = &pBaseHash->pPairs[ pBaseHash->nUsed - 1 ];
+
+      if( ! HB_IS_NIL( &pPair->value ) )
+         return &pPair->value;
+      if( ! HB_IS_NIL( &pPair->key ) )
+         return &pPair->key;
+      pBaseHash->nUsed--;
+   }
+   /* default value can be nested array or hash too, the item itself
+      is released later by hb_hashGarbageRelease() */
+   if( pBaseHash->pDefault && ! HB_IS_NIL( pBaseHash->pDefault ) )
+      return pBaseHash->pDefault;
+   return NULL;
+}
+
+/* frees internal arrays of the hash when all items are released */
+void hb_hashReleaseFinish( PHB_BASEHASH pBaseHash )
+{
+   pBaseHash->nLen = 0;
+   hb_hashFreeArrays( pBaseHash );
 }
 
 static HB_GARBAGE_FUNC( hb_hashGarbageMark )

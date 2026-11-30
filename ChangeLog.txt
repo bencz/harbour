@@ -7,6 +7,26 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-11-30 12:46 UTC-0300 Alexandre Bencz
+  * include/hbapi.h
+  * src/vm/arrays.c
+  * src/vm/hashes.c
+    ! fixed crash (C stack overflow) when deeply nested structures with
+      hashes were released, e.g. hash -> array -> hash -> ... with 100000
+      levels. Nested arrays were released in a loop, but the release of
+      hash was still recursive. Now hb_nestedRelease() releases nested
+      arrays and hashes in one loop, hashes provide internal functions
+      hb_hashReleaseDefer(), hb_hashReleaseNext() and
+      hb_hashReleaseFinish() for it, also default values of hashes
+      (hb_HDefault()) are released this way. Tested with 1000000 levels
+      in ST and MT builds. Arrays and hashes nested in other items
+      (codeblocks, objects with destructors) are still released
+      recursively.
+
+  * utils/hbtest/rt_hash.prg
+    + added test for release of deep chains of hashes and arrays, also
+      in default values of hashes
+
 2026-11-30 12:34 UTC-0300 Alexandre Bencz
   * src/vm/hashfunc.c
     ! fixed hb_HMerge() with codeblock which changes source hash. Pointers
