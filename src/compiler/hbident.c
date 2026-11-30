@@ -26,6 +26,10 @@
 
 #define HB_IDENT_TABLE_SIZE  509UL
 
+/* the table is resized when the average number of identifiers
+   in one slot is bigger then this value */
+#define HB_IDENT_TABLE_LOAD  2
+
 /* create a new identifier or return the existing one
  */
 const char * hb_compIdentifierNew( HB_COMP_DECL, const char * szName, int iType )
@@ -47,6 +51,10 @@ const char * hb_compIdentifierNew( HB_COMP_DECL, const char * szName, int iType 
 
       hb_hashTableAdd( HB_COMP_PARAM->pIdentifiers,
                        ( const void * ) szIdent, ( const void * ) szIdent );
+      if( hb_hashTableSize( HB_COMP_PARAM->pIdentifiers ) * HB_IDENT_TABLE_LOAD <
+          HB_COMP_PARAM->pIdentifiers->nCount )
+         HB_COMP_PARAM->pIdentifiers =
+                        hb_hashTableResize( HB_COMP_PARAM->pIdentifiers, 0 );
    }
    else if( iType == HB_IDENT_FREE )
       hb_xfree( HB_UNCONST( szName ) );
@@ -54,19 +62,23 @@ const char * hb_compIdentifierNew( HB_COMP_DECL, const char * szName, int iType 
    return szIdent;
 }
 
-/* returns a hash key */
+/* returns a hash key, FNV-1a hash function (public domain), the sum of
+   characters used before gave the same key for many identifiers */
 static HB_HASH_FUNC( hb_comp_IdentKey )    /* HB_SIZE func (void *Value, void *Cargo) */
 {
-   HB_SIZE nSum = 0;
-   const char * szName = ( const char * ) Value;
+   HB_U32 nHash = 0x811C9DC5UL;
+   const unsigned char * szName = ( const unsigned char * ) Value;
 
    while( *szName )
-      nSum += *szName++;
+   {
+      nHash ^= *szName++;
+      nHash = ( HB_U32 ) ( nHash * 0x01000193UL );
+   }
 
-   HB_SYMBOL_UNUSED( HashPtr );
    HB_SYMBOL_UNUSED( Cargo );
 
-   return nSum % HB_IDENT_TABLE_SIZE;
+   /* unsigned arithmetic, HB_SIZE can be signed */
+   return ( HB_SIZE ) ( ( HB_MAXUINT ) nHash % ( HB_MAXUINT ) HashPtr->nTableSize );
 }
 
 /* deletes an identifier */

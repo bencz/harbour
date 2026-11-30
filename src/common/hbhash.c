@@ -228,7 +228,7 @@ HB_BOOL hb_hashTableDel( PHB_HASH_TABLE pTable, const void * pKey )
    HB_BOOL bFound = HB_FALSE;
 
    nKey = ( pTable->pKeyFunc )( pTable, pKey, NULL );
-   if( nKey > pTable->nTableSize )
+   if( nKey >= pTable->nTableSize )
       return HB_FALSE;
 
    pItem = pTable->pItems[ nKey ];

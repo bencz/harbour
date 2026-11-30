@@ -150,19 +150,26 @@ typedef struct _HB_CURLM
 
 #define HB_CURL_HASH_TABLE_SIZE  509UL
 
-/* returns a hash key */
+/* the table is resized when the average number of strings
+   in one slot is bigger then this value */
+#define HB_CURL_HASH_TABLE_LOAD  2
+
+/* returns a hash key, FNV-1a hash function (public domain) */
 static HB_HASH_FUNC( hb_curl_HashKey )    /* HB_SIZE func( const void * Value, const void * Cargo ) */
 {
-   HB_SIZE      ulSum  = 0;
-   const char * szName = ( const char * ) Value;
+   HB_U32 nHash = 0x811C9DC5UL;
+   const unsigned char * szName = ( const unsigned char * ) Value;
 
    while( *szName )
-      ulSum += *szName++;
+   {
+      nHash ^= *szName++;
+      nHash = ( HB_U32 ) ( nHash * 0x01000193UL );
+   }
 
-   HB_SYMBOL_UNUSED( HashPtr );
    HB_SYMBOL_UNUSED( Cargo );
 
-   return ulSum % HB_CURL_HASH_TABLE_SIZE;
+   /* unsigned arithmetic, HB_SIZE can be signed */
+   return ( HB_SIZE ) ( ( HB_MAXUINT ) nHash % ( HB_MAXUINT ) HashPtr->nTableSize );
 }
 
 /* deletes a string */
@@ -196,6 +203,9 @@ static const char * hb_curl_StrHashNew( PHB_CURL hb_curl, const char * szValue )
       {
          szHash = hb_strdup( szValue );
          hb_hashTableAdd( hb_curl->pHash, szHash, szHash );
+         if( hb_hashTableSize( hb_curl->pHash ) * HB_CURL_HASH_TABLE_LOAD <
+             hb_curl->pHash->nCount )
+            hb_curl->pHash = hb_hashTableResize( hb_curl->pHash, 0 );
       }
       return szHash;
    }

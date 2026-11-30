@@ -7,6 +7,24 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-11-30 12:02 UTC-0300 Alexandre Bencz
+  * src/compiler/hbident.c
+    % the table of identifiers used by compiler uses FNV-1a hash function
+      instead of the sum of characters and it's resized when it has more
+      then 2 identifiers per slot on average. Before the size was fixed
+      (509 slots) and the sum of characters gave the same value for many
+      identifiers (anagrams, similar names), so compilation of big files
+      spent most of the time comparing strings in long lists, e.g. file
+      with 44000 identifiers is compiled 4 times faster (0.93s -> 0.22s).
+      Generated code is the same.
+
+  * contrib/hbcurl/core.c
+    % the same for the table of strings passed to curl options
+
+  * src/common/hbhash.c
+    ! fixed index check in hb_hashTableDel(), the key equal to table size
+      was accepted
+
 2026-11-30 11:55 UTC-0300 Alexandre Bencz
   * src/vm/hashes.c
     % new implementation of hash items with binary keys (HB_HASH_BINARY,
