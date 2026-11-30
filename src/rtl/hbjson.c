@@ -91,17 +91,122 @@
              ? hb_jsonEncode( xI )  // [2,[1,true],[1,true]]
  */
 
+/* arrays and hashes which items are being encoded, items are encoded
+   in a loop instead of recursive calls */
+typedef struct
+{
+   PHB_ITEM pValue;
+   HB_SIZE  nIndex;
+   HB_SIZE  nLen;
+   HB_SIZE  nLevel;
+} HB_JSON_NESTED, * PHB_JSON_NESTED;
+
 typedef struct
 {
    char *  pBuffer;
    char *  pHead;
    HB_SIZE nAlloc;
-   void ** pId;
-   HB_SIZE nAllocId;
+   PHB_JSON_NESTED pStack;
+   HB_SIZE nStack;
+   HB_SIZE nStackSize;
+   /* set of arrays and hashes being encoded, protection against
+      recursive structures */
+   void ** pOpen;
+   HB_SIZE nOpenMask;
+   HB_SIZE nOpenCount;
    int     iIndent;
    int     iEolLen;
    const char * szEol;
 } HB_JSON_ENCODE_CTX, * PHB_JSON_ENCODE_CTX;
+
+#define HB_JSON_PTRHASH( p )  ( ( HB_SIZE ) ( ( HB_PTRUINT ) ( p ) >> 4 ) * 0x9E3779B1UL )
+
+static HB_SIZE _hb_jsonOpenSlot( PHB_JSON_ENCODE_CTX pCtx, void * pValue )
+{
+   HB_SIZE nSlot = HB_JSON_PTRHASH( pValue ) & pCtx->nOpenMask;
+
+   while( pCtx->pOpen[ nSlot ] && pCtx->pOpen[ nSlot ] != pValue )
+      nSlot = ( nSlot + 1 ) & pCtx->nOpenMask;
+
+   return nSlot;
+}
+
+static HB_BOOL _hb_jsonIsOpen( PHB_JSON_ENCODE_CTX pCtx, void * pValue )
+{
+   return pCtx->nOpenCount != 0 &&
+          pCtx->pOpen[ _hb_jsonOpenSlot( pCtx, pValue ) ] != NULL;
+}
+
+static void _hb_jsonOpenAdd( PHB_JSON_ENCODE_CTX pCtx, void * pValue )
+{
+   if( ( pCtx->nOpenCount + 1 ) * 2 > pCtx->nOpenMask )
+   {
+      void ** pOld = pCtx->pOpen;
+      HB_SIZE nOld = pCtx->pOpen ? pCtx->nOpenMask + 1 : 0, n;
+
+      pCtx->nOpenMask = pCtx->nOpenMask ? ( pCtx->nOpenMask << 1 ) + 1 : 63;
+      pCtx->pOpen = ( void ** ) hb_xgrabz( ( pCtx->nOpenMask + 1 ) * sizeof( void * ) );
+      for( n = 0; n < nOld; ++n )
+      {
+         if( pOld[ n ] )
+            pCtx->pOpen[ _hb_jsonOpenSlot( pCtx, pOld[ n ] ) ] = pOld[ n ];
+      }
+      if( pOld )
+         hb_xfree( pOld );
+   }
+   pCtx->pOpen[ _hb_jsonOpenSlot( pCtx, pValue ) ] = pValue;
+   pCtx->nOpenCount++;
+}
+
+static void _hb_jsonOpenDel( PHB_JSON_ENCODE_CTX pCtx, void * pValue )
+{
+   HB_SIZE nSlot = _hb_jsonOpenSlot( pCtx, pValue ), nNext = nSlot;
+
+   if( pCtx->pOpen[ nSlot ] == NULL )
+      return;
+
+   /* backward shift deletion */
+   for( ;; )
+   {
+      HB_SIZE nHome;
+
+      nNext = ( nNext + 1 ) & pCtx->nOpenMask;
+      if( pCtx->pOpen[ nNext ] == NULL )
+         break;
+      nHome = HB_JSON_PTRHASH( pCtx->pOpen[ nNext ] ) & pCtx->nOpenMask;
+      if( nSlot <= nNext ? ( nSlot < nHome && nHome <= nNext ) :
+                           ( nSlot < nHome || nHome <= nNext ) )
+         continue;
+      pCtx->pOpen[ nSlot ] = pCtx->pOpen[ nNext ];
+      nSlot = nNext;
+   }
+   pCtx->pOpen[ nSlot ] = NULL;
+   pCtx->nOpenCount--;
+}
+
+static void * _hb_jsonId( PHB_ITEM pValue )
+{
+   return HB_IS_HASH( pValue ) ? hb_hashId( pValue ) : hb_arrayId( pValue );
+}
+
+static void _hb_jsonPush( PHB_JSON_ENCODE_CTX pCtx, PHB_ITEM pValue,
+                          HB_SIZE nLen, HB_SIZE nLevel )
+{
+   PHB_JSON_NESTED pNested;
+
+   if( pCtx->nStack == pCtx->nStackSize )
+   {
+      pCtx->nStackSize += pCtx->nStackSize ? pCtx->nStackSize >> 1 : 16;
+      pCtx->pStack = ( PHB_JSON_NESTED )
+                hb_xrealloc( pCtx->pStack, pCtx->nStackSize * sizeof( HB_JSON_NESTED ) );
+   }
+   pNested = &pCtx->pStack[ pCtx->nStack++ ];
+   pNested->pValue = pValue;
+   pNested->nIndex = 0;
+   pNested->nLen = nLen;
+   pNested->nLevel = nLevel;
+   _hb_jsonOpenAdd( pCtx, _hb_jsonId( pValue ) );
+}
 
 
 #define INDENT_SIZE  2
@@ -141,31 +246,19 @@ static void _hb_jsonCtxAddIndent( PHB_JSON_ENCODE_CTX pCtx, HB_SIZE nLevel )
    }
 }
 
-static void _hb_jsonEncode( PHB_ITEM pValue, PHB_JSON_ENCODE_CTX pCtx,
-                            HB_SIZE nLevel, HB_BOOL fEOL, PHB_CODEPAGE cdp )
+/* encodes one item, items of arrays and hashes are encoded later by
+   _hb_jsonEncode() loop */
+static void _hb_jsonEncodeOne( PHB_ITEM pValue, PHB_JSON_ENCODE_CTX pCtx,
+                               HB_SIZE nLevel, HB_BOOL fEOL, PHB_CODEPAGE cdp )
 {
    /* Protection against recursive structures */
-   if( ( HB_IS_ARRAY( pValue ) || HB_IS_HASH( pValue ) ) && hb_itemSize( pValue ) > 0 )
+   if( ( HB_IS_ARRAY( pValue ) || HB_IS_HASH( pValue ) ) && hb_itemSize( pValue ) > 0 &&
+       _hb_jsonIsOpen( pCtx, _hb_jsonId( pValue ) ) )
    {
-      void * id = HB_IS_HASH( pValue ) ? hb_hashId( pValue ) : hb_arrayId( pValue );
-      HB_SIZE nIndex;
-
-      for( nIndex = 0; nIndex < nLevel; nIndex++ )
-      {
-         if( pCtx->pId[ nIndex ] == id )
-         {
-            if( ! fEOL && pCtx->iIndent )
-               _hb_jsonCtxAddIndent( pCtx, nLevel );
-            _hb_jsonCtxAdd( pCtx, "null", 4 );
-            return;
-         }
-      }
-      if( nLevel >= pCtx->nAllocId )
-      {
-         pCtx->nAllocId += 8;
-         pCtx->pId = ( void ** ) hb_xrealloc( pCtx->pId, sizeof( void * ) * pCtx->nAllocId );
-      }
-      pCtx->pId[ nLevel ] = id;
+      if( ! fEOL && pCtx->iIndent )
+         _hb_jsonCtxAddIndent( pCtx, nLevel );
+      _hb_jsonCtxAdd( pCtx, "null", 4 );
+      return;
    }
 
    if( fEOL )
@@ -300,16 +393,55 @@ static void _hb_jsonEncode( PHB_ITEM pValue, PHB_JSON_ENCODE_CTX pCtx,
 
       if( nLen )
       {
-         HB_SIZE nIndex;
-
          if( pCtx->iIndent )
             _hb_jsonCtxAddIndent( pCtx, nLevel );
 
          _hb_jsonCtxAdd( pCtx, "[", 1 );
+         _hb_jsonPush( pCtx, pValue, nLen, nLevel );
+      }
+      else
+         _hb_jsonCtxAdd( pCtx, "[]", 2 );
+   }
+   else if( HB_IS_HASH( pValue ) )
+   {
+      HB_SIZE nLen = hb_hashLen( pValue );
 
-         for( nIndex = 1; nIndex <= nLen; nIndex++ )
+      if( nLen )
+      {
+         if( pCtx->iIndent )
+            _hb_jsonCtxAddIndent( pCtx, nLevel );
+
+         _hb_jsonCtxAdd( pCtx, "{", 1 );
+         _hb_jsonPush( pCtx, pValue, nLen, nLevel );
+      }
+      else
+         _hb_jsonCtxAdd( pCtx, "{}", 2 );
+   }
+   else
+   {
+      /* All unsupported types are replaced by null */
+      _hb_jsonCtxAdd( pCtx, "null", 4 );
+   }
+}
+
+static void _hb_jsonEncode( PHB_ITEM pValue, PHB_JSON_ENCODE_CTX pCtx,
+                            HB_SIZE nLevel, HB_BOOL fEOL, PHB_CODEPAGE cdp )
+{
+   _hb_jsonEncodeOne( pValue, pCtx, nLevel, fEOL, cdp );
+
+   while( pCtx->nStack )
+   {
+      PHB_JSON_NESTED pNested = &pCtx->pStack[ pCtx->nStack - 1 ];
+      PHB_ITEM pContainer = pNested->pValue;
+
+      nLevel = pNested->nLevel;
+      if( pNested->nIndex < pNested->nLen )
+      {
+         HB_SIZE nIndex = ++pNested->nIndex;
+
+         if( HB_IS_ARRAY( pContainer ) )
          {
-            PHB_ITEM pItem = hb_arrayGetItemPtr( pValue, nIndex );
+            PHB_ITEM pItem = hb_arrayGetItemPtr( pContainer, nIndex );
 
             if( nIndex > 1 )
                _hb_jsonCtxAdd( pCtx, ",", 1 );
@@ -322,38 +454,15 @@ static void _hb_jsonEncode( PHB_ITEM pValue, PHB_JSON_ENCODE_CTX pCtx,
                     hb_itemSize( pItem ) > 0 ) )
                _hb_jsonCtxAddIndent( pCtx, ( nLevel + 1 ) );
 
-            _hb_jsonEncode( pItem, pCtx, nLevel + 1, HB_FALSE, cdp );
+            _hb_jsonEncodeOne( pItem, pCtx, nLevel + 1, HB_FALSE, cdp );
          }
-         if( pCtx->iIndent )
+         else
          {
-            _hb_jsonCtxAdd( pCtx, pCtx->szEol, pCtx->iEolLen );
-            _hb_jsonCtxAddIndent( pCtx, nLevel );
-         }
-         _hb_jsonCtxAdd( pCtx, "]", 1 );
-      }
-      else
-         _hb_jsonCtxAdd( pCtx, "[]", 2 );
-   }
-   else if( HB_IS_HASH( pValue ) )
-   {
-      HB_SIZE nLen = hb_hashLen( pValue );
+            PHB_ITEM pKey = hb_hashGetKeyAt( pContainer, nIndex );
 
-      if( nLen )
-      {
-         HB_SIZE nIndex;
-
-         if( pCtx->iIndent )
-            _hb_jsonCtxAddIndent( pCtx, nLevel );
-
-         _hb_jsonCtxAdd( pCtx, "{", 1 );
-
-         for( nIndex = 1; nIndex <= nLen; nIndex++ )
-         {
-            PHB_ITEM pKey = hb_hashGetKeyAt( pValue, nIndex );
-
-            if( HB_IS_STRING( pKey ) )
+            if( pKey && HB_IS_STRING( pKey ) )
             {
-               PHB_ITEM pItem = hb_hashGetValueAt( pValue, nIndex );
+               PHB_ITEM pItem = hb_hashGetValueAt( pContainer, nIndex );
 
                if( nIndex > 1 )
                   _hb_jsonCtxAdd( pCtx, ",", 1 );
@@ -363,7 +472,7 @@ static void _hb_jsonEncode( PHB_ITEM pValue, PHB_JSON_ENCODE_CTX pCtx,
                   _hb_jsonCtxAdd( pCtx, pCtx->szEol, pCtx->iEolLen );
                   _hb_jsonCtxAddIndent( pCtx, ( nLevel + 1 ) );
                }
-               _hb_jsonEncode( pKey, pCtx, nLevel + 1, HB_FALSE, cdp );
+               _hb_jsonEncodeOne( pKey, pCtx, nLevel + 1, HB_FALSE, cdp );
 
                if( pCtx->iIndent )
                {
@@ -376,23 +485,21 @@ static void _hb_jsonEncode( PHB_ITEM pValue, PHB_JSON_ENCODE_CTX pCtx,
                   fEOL = HB_FALSE;
                }
 
-               _hb_jsonEncode( pItem, pCtx, nLevel + 1, fEOL, cdp );
+               _hb_jsonEncodeOne( pItem, pCtx, nLevel + 1, fEOL, cdp );
             }
          }
+      }
+      else
+      {
          if( pCtx->iIndent )
          {
             _hb_jsonCtxAdd( pCtx, pCtx->szEol, pCtx->iEolLen );
             _hb_jsonCtxAddIndent( pCtx, nLevel );
          }
-         _hb_jsonCtxAdd( pCtx, "}", 1 );
+         _hb_jsonCtxAdd( pCtx, HB_IS_ARRAY( pContainer ) ? "]" : "}", 1 );
+         _hb_jsonOpenDel( pCtx, _hb_jsonId( pContainer ) );
+         pCtx->nStack--;
       }
-      else
-         _hb_jsonCtxAdd( pCtx, "{}", 2 );
-   }
-   else
-   {
-      /* All unsupported types are replaced by null */
-      _hb_jsonCtxAdd( pCtx, "null", 4 );
    }
 }
 
@@ -404,8 +511,14 @@ static const char * _skipws( const char * szSource )
    return szSource;
 }
 
-static const char * _hb_jsonDecode( const char * szSource, PHB_ITEM pValue, PHB_CODEPAGE cdp )
+/* decodes one value, for arrays and objects which are not empty only
+   empty array or hash is created and *pfOpen is set, their items are
+   decoded by _hb_jsonDecode() loop */
+static const char * _hb_jsonDecodeOne( const char * szSource, PHB_ITEM pValue,
+                                       PHB_CODEPAGE cdp, HB_BOOL * pfOpen )
 {
+   *pfOpen = HB_FALSE;
+
    if( *szSource == '\"' )
    {
       char * szDest, * szHead;
@@ -582,33 +695,8 @@ static const char * _hb_jsonDecode( const char * szSource, PHB_ITEM pValue, PHB_
       szSource = _skipws( szSource + 1 );
       if( *szSource != ']' )
       {
-         PHB_ITEM pItem = hb_itemNew( NULL );
-
-         for( ;; )
-         {
-            szSource = _hb_jsonDecode( szSource, pItem, cdp );
-            if( ! szSource )
-            {
-               hb_itemRelease( pItem );
-               return NULL;
-            }
-            hb_arrayAddForward( pValue, pItem );
-
-            szSource = _skipws( szSource );
-            if( *szSource == ',' )
-            {
-               szSource = _skipws( szSource + 1 );
-               continue;
-            }
-            else if( *szSource == ']' )
-               break;
-            else
-            {
-               hb_itemRelease( pItem );
-               return NULL;
-            }
-         }
-         hb_itemRelease( pItem );
+         *pfOpen = HB_TRUE;
+         return szSource;
       }
       return szSource + 1;
    }
@@ -618,44 +706,123 @@ static const char * _hb_jsonDecode( const char * szSource, PHB_ITEM pValue, PHB_
       szSource = _skipws( szSource + 1 );
       if( *szSource != '}' )
       {
-         PHB_ITEM pItemKey = hb_itemNew( NULL );
-         PHB_ITEM pItemValue = hb_itemNew( NULL );
-
-         for( ;; )
-         {
-            /* Do we need to check if key does not exist yet? */
-            if( ( szSource = _hb_jsonDecode( szSource, pItemKey, cdp ) ) == NULL ||
-                ! HB_IS_STRING( pItemKey ) ||
-                * ( szSource = _skipws( szSource ) ) != ':' ||
-                ( szSource = _hb_jsonDecode( _skipws( szSource + 1 ), pItemValue, cdp ) ) == NULL)
-            {
-               hb_itemRelease( pItemKey );
-               hb_itemRelease( pItemValue );
-               return NULL;
-            }
-
-            hb_hashAdd( pValue, pItemKey, pItemValue );
-            szSource = _skipws( szSource );
-            if( *szSource == ',' )
-            {
-               szSource = _skipws( szSource + 1 );
-               continue;
-            }
-            else if( *szSource == '}' )
-               break;
-            else
-            {
-               hb_itemRelease( pItemKey );
-               hb_itemRelease( pItemValue );
-               return NULL;
-            }
-         }
-         hb_itemRelease( pItemKey );
-         hb_itemRelease( pItemValue );
+         *pfOpen = HB_TRUE;
+         return szSource;
       }
       return szSource + 1;
    }
    return NULL;
+}
+
+/* arrays and objects which items are being decoded */
+typedef struct
+{
+   PHB_ITEM pValue;     /* array or hash */
+   PHB_ITEM pKey;       /* key of current pair */
+   PHB_ITEM pItem;      /* current item or value */
+} HB_JSON_DECODE_NESTED, * PHB_JSON_DECODE_NESTED;
+
+/* decodes key of object and ':' */
+static const char * _hb_jsonDecodeKey( const char * szSource,
+                                       PHB_JSON_DECODE_NESTED pNested,
+                                       PHB_CODEPAGE cdp )
+{
+   HB_BOOL fOpen;
+
+   if( ( szSource = _hb_jsonDecodeOne( szSource, pNested->pKey, cdp, &fOpen ) ) == NULL ||
+       fOpen || ! HB_IS_STRING( pNested->pKey ) ||
+       * ( szSource = _skipws( szSource ) ) != ':' )
+      return NULL;
+
+   return _skipws( szSource + 1 );
+}
+
+/* decodes value in a loop instead of recursive calls, so deeply nested
+   arrays and objects do not exhaust C stack */
+static const char * _hb_jsonDecode( const char * szSource, PHB_ITEM pValue, PHB_CODEPAGE cdp )
+{
+   PHB_JSON_DECODE_NESTED pStack = NULL;
+   HB_SIZE nStack = 0, nSize = 0;
+   PHB_ITEM pTarget = pValue;
+
+   for( ;; )
+   {
+      HB_BOOL fOpen;
+
+      szSource = _hb_jsonDecodeOne( szSource, pTarget, cdp, &fOpen );
+      if( szSource && fOpen )
+      {
+         PHB_JSON_DECODE_NESTED pNested;
+
+         if( nStack == nSize )
+         {
+            nSize += nSize ? nSize >> 1 : 16;
+            pStack = ( PHB_JSON_DECODE_NESTED )
+                     hb_xrealloc( pStack, nSize * sizeof( HB_JSON_DECODE_NESTED ) );
+         }
+         pNested = &pStack[ nStack++ ];
+         pNested->pValue = pTarget;
+         pNested->pItem = hb_itemNew( NULL );
+         if( HB_IS_HASH( pTarget ) )
+         {
+            pNested->pKey = hb_itemNew( NULL );
+            szSource = _hb_jsonDecodeKey( szSource, pNested, cdp );
+         }
+         else
+            pNested->pKey = NULL;
+         pTarget = pNested->pItem;
+         if( szSource )
+            continue;
+      }
+
+      /* the value is decoded, add it to array or hash */
+      while( szSource && nStack )
+      {
+         PHB_JSON_DECODE_NESTED pNested = &pStack[ nStack - 1 ];
+
+         if( pNested->pKey )
+            /* Do we need to check if key does not exist yet? */
+            hb_hashAdd( pNested->pValue, pNested->pKey, pNested->pItem );
+         else
+            hb_arrayAddForward( pNested->pValue, pNested->pItem );
+
+         szSource = _skipws( szSource );
+         if( *szSource == ',' )
+         {
+            szSource = _skipws( szSource + 1 );
+            if( pNested->pKey )
+               szSource = _hb_jsonDecodeKey( szSource, pNested, cdp );
+            pTarget = pNested->pItem;
+            break;
+         }
+         else if( *szSource == ( pNested->pKey ? '}' : ']' ) )
+         {
+            ++szSource;
+            hb_itemRelease( pNested->pItem );
+            if( pNested->pKey )
+               hb_itemRelease( pNested->pKey );
+            --nStack;
+         }
+         else
+            szSource = NULL;
+      }
+
+      if( szSource == NULL || nStack == 0 )
+         break;
+   }
+
+   /* release items of not finished arrays and objects on error */
+   while( nStack )
+   {
+      --nStack;
+      hb_itemRelease( pStack[ nStack ].pItem );
+      if( pStack[ nStack ].pKey )
+         hb_itemRelease( pStack[ nStack ].pKey );
+   }
+   if( pStack )
+      hb_xfree( pStack );
+
+   return szSource;
 }
 
 /* C level API functions */
@@ -669,8 +836,10 @@ char * hb_jsonEncodeCP( PHB_ITEM pValue, HB_SIZE * pnLen, int iIndent, PHB_CODEP
    pCtx = ( PHB_JSON_ENCODE_CTX ) hb_xgrab( sizeof( HB_JSON_ENCODE_CTX ) );
    pCtx->nAlloc = 16;
    pCtx->pHead = pCtx->pBuffer = ( char * ) hb_xgrab( pCtx->nAlloc );
-   pCtx->nAllocId = 8;
-   pCtx->pId = ( void ** ) hb_xgrab( sizeof( void * ) * pCtx->nAllocId );
+   pCtx->pStack = NULL;
+   pCtx->nStack = pCtx->nStackSize = 0;
+   pCtx->pOpen = NULL;
+   pCtx->nOpenMask = pCtx->nOpenCount = 0;
    pCtx->iIndent = iIndent;
    pCtx->szEol = hb_setGetEOL();
    if( ! pCtx->szEol || ! pCtx->szEol[ 0 ] )
@@ -684,7 +853,10 @@ char * hb_jsonEncodeCP( PHB_ITEM pValue, HB_SIZE * pnLen, int iIndent, PHB_CODEP
    nLen = pCtx->pHead - pCtx->pBuffer;
    szRet = ( char * ) hb_xrealloc( pCtx->pBuffer, nLen + 1 );
    szRet[ nLen ] = '\0';
-   hb_xfree( pCtx->pId );
+   if( pCtx->pStack )
+      hb_xfree( pCtx->pStack );
+   if( pCtx->pOpen )
+      hb_xfree( pCtx->pOpen );
    hb_xfree( pCtx );
    if( pnLen )
       *pnLen = nLen;

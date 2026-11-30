@@ -158,6 +158,7 @@ PROCEDURE Main_HASH()
    HBTEST THDeep( 500 )                                  IS "clone 500/copia/fundo/serial 500/json 500/free"
    HBTEST THDeepClone( 100000 )                          IS "100000/fundo/.T./.F./.T./.F."
    HBTEST THDeepSerial( 100000 )                         IS "100000/100000/A100000/A100000"
+   HBTEST THDeepJson( 100000 )                           IS "100000/NIL/200001/600001/0"
    HBTEST THSerialBadLen()                               IS "UU"
    HBTEST THSerialCycle()                                IS '{"a"=>1, "self"=>NIL, "arr"=>{1, NIL, "x"}}/.T./.T.'
    HBTEST THDeepRelease( 100000 )                        IS "OK/2/0/OK/OK"
@@ -1766,3 +1767,20 @@ STATIC FUNCTION THSerialBadLen()
    LOCAL cHb := Chr( 16 ) + Replicate( Chr( 255 ), 4 ) + Chr( 16 ) + Chr( 2 ) + Replicate( Chr( 0 ), 5 )
 
    RETURN ValType( hb_Deserialize( cXhb ) ) + ValType( hb_Deserialize( cHb ) )
+
+/* JSON of very deep chain with reference to the first hash at the end
+   and deeply nested JSON, it was recursive and exhausted C stack */
+STATIC FUNCTION THDeepJson( nDepth )
+
+   LOCAL h := { => }, c, x := NIL
+
+   DeepFill( h, nDepth )
+   DeepBottom( h )[ "back" ] := h
+   c := hb_jsonEncode( h )
+   hb_jsonDecode( c, @x )
+   c := hb_ntos( DeepWalkAny( x ) ) + "/" + V2S( DeepBottom( x )[ "back" ] )
+   c += "/" + hb_ntos( hb_jsonDecode( Replicate( "[", nDepth ) + "1" + Replicate( "]", nDepth ), @x ) )
+   c += "/" + hb_ntos( hb_jsonDecode( Replicate( '{"a":', nDepth ) + "1" + Replicate( "}", nDepth ), @x ) )
+   c += "/" + hb_ntos( hb_jsonDecode( Replicate( "[", nDepth ), @x ) )
+
+   RETURN c

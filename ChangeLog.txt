@@ -7,6 +7,21 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-11-30 13:19 UTC-0300 Alexandre Bencz
+  * src/rtl/hbjson.c
+    ! fixed crash (C stack overflow) in hb_jsonEncode() and hb_jsonDecode()
+      of deeply nested arrays and hashes. JSON can come from network, so
+      crafted text like [[[[...]]]] crashed the application. Now values
+      are encoded and decoded in a loop with a stack of arrays and hashes
+      instead of recursive calls. Output and decoded values are the same
+      as before. Tested with 1000000 levels.
+    % protection against recursive structures in hb_jsonEncode() uses a set
+      of pointers instead of scanning all outer arrays and hashes, before
+      it needed O(n^2) time for deeply nested structures
+
+  * utils/hbtest/rt_hash.prg
+    + added test for JSON of deep structures
+
 2026-11-30 13:12 UTC-0300 Alexandre Bencz
   * src/rtl/itemseri.c
     ! fixed crash (C stack overflow) in hb_Serialize() and hb_Deserialize()
