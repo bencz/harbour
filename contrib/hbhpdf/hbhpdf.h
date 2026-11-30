@@ -53,6 +53,25 @@
 
 #include "hpdf.h"
 
+/* libharu 2.4.1 and 2.4.2 do not define version numbers in public
+   headers (only LIBHPDF_VERSION_TEXT string), both are seen as 2.4.1
+   (they have the same API), versions before 2.1.0 do not define them
+   at all */
+#if ! defined( HPDF_VERSION_TEXT ) && defined( LIBHPDF_VERSION_TEXT )
+#  define HPDF_VERSION_TEXT  LIBHPDF_VERSION_TEXT
+#endif
+#if ! defined( HPDF_MAJOR_VERSION )
+#  if defined( LIBHPDF_VERSION_TEXT )
+#     define HPDF_MAJOR_VERSION   2
+#     define HPDF_MINOR_VERSION   4
+#     define HPDF_BUGFIX_VERSION  1
+#  else
+#     define HPDF_MAJOR_VERSION   2
+#     define HPDF_MINOR_VERSION   0
+#     define HPDF_BUGFIX_VERSION  0
+#  endif
+#endif
+
 #define HB_HPDF_VERS( ma, mi, mu )  \
    ( HPDF_MAJOR_VERSION > ma || \
    ( HPDF_MAJOR_VERSION == ma && \

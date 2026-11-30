@@ -6,7 +6,11 @@
 -hblib
 -inc
 
--o${hb_targetname}
+# the library is called libhpdf.so (-lhpdf) on *nix systems and
+# libhpdf.dll on Windows, the local one uses the same name so
+# libhpdf.hbc links with both of them
+-o${hb_targetname}{!unix}
+-ohpdf{unix}
 
 -hbx=
 

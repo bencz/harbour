@@ -1,2 +1,3 @@
-libs=${hb_name}
+libs=${hb_name}{!unix}
+libs=hpdf{unix}
 libs=png

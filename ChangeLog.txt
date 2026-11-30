@@ -7,6 +7,27 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-11-30 12:17 UTC-0300 Alexandre Bencz
+  * contrib/hbhpdf/pdfa.c
+    ! fixed compilation with libharu 2.4.5 and newer. Its hpdf.h does not
+      include hpdf_pdfa.h anymore, so HPDF_PDFA_SetPDFAConformance() was
+      used without declaration (error in GCC 14 and newer). Now exported
+      public HPDF_SetPDFAConformance() is used, it works also in dynamic
+      builds.
+
+  * contrib/hbhpdf/hbhpdf.h
+    ! fixed compilation with libharu 2.4.1 and 2.4.2 which do not define
+      HPDF_MAJOR_VERSION, HPDF_MINOR_VERSION, HPDF_BUGFIX_VERSION and
+      HPDF_VERSION_TEXT, version 2.4.1 and LIBHPDF_VERSION_TEXT are used.
+      Versions before 2.1.0 (without version numbers) are seen as 2.0.0.
+
+  * contrib/hbhpdf/3rd/libhpdf/libhpdf.hbc
+  * contrib/hbhpdf/3rd/libhpdf/libhpdf.hbp
+    ! fixed linking programs with hbhpdf built with libharu installed in
+      *nix system. libhpdf.hbc always linked local library (-llibhpdf)
+      which is not created then. On *nix the local library is created as
+      libhpdf.a now and -lhpdf is used for both local and system library.
+
 2026-11-30 12:02 UTC-0300 Alexandre Bencz
   * src/compiler/hbident.c
     % the table of identifiers used by compiler uses FNV-1a hash function
