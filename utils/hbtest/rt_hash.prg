@@ -159,6 +159,7 @@ PROCEDURE Main_HASH()
    HBTEST THDeepClone( 100000 )                          IS "100000/fundo/.T./.F./.T./.F."
    HBTEST THDeepSerial( 100000 )                         IS "100000/100000/A100000/A100000"
    HBTEST THDeepJson( 100000 )                           IS "100000/NIL/200001/600001/0"
+   HBTEST THDeepValToExp( 100000 )                       IS "OK/OK/.T."
    HBTEST THSerialBadLen()                               IS "UU"
    HBTEST THSerialCycle()                                IS '{"a"=>1, "self"=>NIL, "arr"=>{1, NIL, "x"}}/.T./.T.'
    HBTEST THDeepRelease( 100000 )                        IS "OK/2/0/OK/OK"
@@ -1784,3 +1785,19 @@ STATIC FUNCTION THDeepJson( nDepth )
    c += "/" + hb_ntos( hb_jsonDecode( Replicate( "[", nDepth ), @x ) )
 
    RETURN c
+
+/* hb_ValToExp() of very deep chain with reference to the first hash,
+   it was recursive and created full path for each array and hash */
+STATIC FUNCTION THDeepValToExp( nDepth )
+
+   LOCAL h := { => }, g := { => }, c
+
+   DeepFill( h, nDepth )
+   DeepBottom( h )[ "back" ] := h
+   c := hb_ValToExp( h )
+   DeepFill( g, 200 )
+   DeepBottom( g )[ "back" ] := g
+
+   RETURN iif( Left( c, 15 ) == "__itemSetRef( {", "OK", "bad" ) + "/" + ;
+          iif( Right( c, 12 ) == '"back"},}} )', "OK", "bad" ) + "/" + ;
+          V2S( hb_ValToExp( &( hb_ValToExp( g ) ) ) == hb_ValToExp( g ) )

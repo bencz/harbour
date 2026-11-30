@@ -7,6 +7,21 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-11-30 13:26 UTC-0300 Alexandre Bencz
+  * src/rtl/valtoexp.prg
+    ! fixed crash (C stack overflow) in hb_ValToExp() of deeply nested
+      arrays, hashes and objects. Now they are converted in a loop with
+      a stack instead of recursive calls.
+    % full path of each array, hash and object (used for repeated
+      references and objects) is not created for every item, only its
+      parent and index or key are kept and the path is created when it's
+      needed. Before it needed O(n^2) time and memory for deeply nested
+      structures. The result is the same as before. Tested with 1000000
+      levels.
+
+  * utils/hbtest/rt_hash.prg
+    + added test for hb_ValToExp() of deep structures
+
 2026-11-30 13:19 UTC-0300 Alexandre Bencz
   * src/rtl/hbjson.c
     ! fixed crash (C stack overflow) in hb_jsonEncode() and hb_jsonDecode()

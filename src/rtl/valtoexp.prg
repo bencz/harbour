@@ -73,10 +73,150 @@ FUNCTION hb_ValToExp( xVal, lRaw )
 
    RETURN s_valToExp( xVal, hb_defaultValue( lRaw, .F. ) )
 
-STATIC FUNCTION s_valToExp( xVal, lRaw, cInd, hRefs, cRefs, cObjs )
+/* Arrays, hashes and objects are converted in a loop instead of recursive
+   calls, so deeply nested items do not exhaust C stack. For each of them
+   only its parent and the index or key in the parent are remembered,
+   the full path is created only when it's needed for repeated references
+   and objects. */
 
-   LOCAL cVal, cKey, cClass
-   LOCAL tmp
+#define F_VALUE   1
+#define F_TYPE    2
+#define F_ID      3
+#define F_INDEX   4
+#define F_LEN     5
+#define F_IVARS   6
+#define F_CLASS   7
+
+STATIC FUNCTION s_valToExp( xVal, lRaw )
+
+   LOCAL aStack, aFrame, hRefs, cOut, cRefs, cObjs, cKey, cPath, aIVar, nIndex
+
+   IF !( ValType( xVal ) $ "AHO" )
+      RETURN s_valToExpItem( xVal )
+   ENDIF
+
+   aStack := {}
+   hRefs := { => }
+   cOut := cRefs := ""
+
+   s_valToExpOpen( xVal, NIL, NIL, lRaw, aStack, hRefs, @cOut, @cRefs )
+
+   DO WHILE ! Empty( aStack )
+      aFrame := ATail( aStack )
+      IF aFrame[ F_TYPE ] == "}"
+         /* end of object instance variable */
+         cOut += "}"
+         ASize( aStack, Len( aStack ) - 1 )
+      ELSEIF aFrame[ F_INDEX ] < aFrame[ F_LEN ]
+         nIndex := ++aFrame[ F_INDEX ]
+         SWITCH aFrame[ F_TYPE ]
+         CASE "H"
+            cKey := s_valToExpItem( hb_HKeyAt( aFrame[ F_VALUE ], nIndex ) )
+            cOut += iif( nIndex == 1, "", ", " ) + cKey + "=>"
+            s_valToExpOpen( hb_HValueAt( aFrame[ F_VALUE ], nIndex ), aFrame[ F_ID ], cKey, ;
+                            lRaw, aStack, hRefs, @cOut, @cRefs )
+            EXIT
+         CASE "I"
+            aIVar := aFrame[ F_IVARS ][ nIndex ]
+            cOut += iif( nIndex == 1, '{"', ', {"' ) + aIVar[ 1 ] + '", '
+            AAdd( aStack, { NIL, "}" } )
+            s_valToExpOpen( aIVar[ 2 ], aFrame[ F_ID ], hb_ntos( nIndex ) + ",2", ;
+                            lRaw, aStack, hRefs, @cOut, @cRefs )
+            EXIT
+         OTHERWISE
+            cOut += iif( nIndex == 1, "", ", " )
+            s_valToExpOpen( aFrame[ F_VALUE ][ nIndex ], aFrame[ F_ID ], hb_ntos( nIndex ), ;
+                            lRaw, aStack, hRefs, @cOut, @cRefs )
+         ENDSWITCH
+      ELSE
+         cOut += "}"
+         IF aFrame[ F_CLASS ] != NIL
+            cPath := s_valToExpPath( hRefs, aFrame[ F_ID ] )
+            cObjs := iif( cObjs == NIL, "", cObjs + "," ) + ;
+                     '{"' + aFrame[ F_CLASS ] + '",' + ;
+                     iif( cPath == "", "", "{" + cPath + "}" ) + "}"
+         ENDIF
+         ASize( aStack, Len( aStack ) - 1 )
+      ENDIF
+   ENDDO
+
+   IF ! Empty( cRefs )
+      cOut := "__itemSetRef( " + cOut + ", {" + cRefs + "} )"
+   ENDIF
+   IF ! Empty( cObjs )
+      cOut := iif( lRaw, "__itemSetObjRaw( ", ;
+                         "__itemSetObj( " ) + cOut + ", {" + cObjs + "} )"
+   ENDIF
+
+   RETURN cOut
+
+/* starts conversion of item, arrays, hashes and objects are added to
+   aStack, their items are converted later */
+STATIC PROCEDURE s_valToExpOpen( xVal, xParent, cStep, lRaw, aStack, hRefs, cOut, cRefs )
+
+   LOCAL v := ValType( xVal ), xId, cClass, aIVars
+
+   IF !( v == "A" .OR. v == "H" .OR. v == "O" )
+      cOut += s_valToExpItem( xVal )
+      RETURN
+   ENDIF
+
+   IF v == "O"
+      cClass := xVal:className()
+   ENDIF
+
+   xId := __vmItemID( xVal )
+   IF xId $ hRefs
+      IF !( cRefs == "" )
+         cRefs += ","
+      ENDIF
+      cRefs += "{{" + s_valToExpSite( hRefs, xParent, cStep ) + "}," + ;
+               iif( hRefs[ xId ][ 1 ] == NIL, "", "{" + s_valToExpPath( hRefs, xId ) + "}" ) + "}"
+      cOut += "NIL"
+      RETURN
+   ENDIF
+   hRefs[ xId ] := { xParent, cStep }
+
+   IF v == "H" .AND. Empty( xVal )
+      cOut += "{=>}"
+      RETURN
+   ENDIF
+
+   cOut += "{"
+   IF ! lRaw .AND. v == "O"
+      aIVars := __objGetIVars( xVal )
+      AAdd( aStack, { xVal, "I", xId, 0, Len( aIVars ), aIVars, cClass } )
+   ELSE
+      AAdd( aStack, { xVal, iif( v == "H", "H", "A" ), xId, 0, Len( xVal ), NIL, cClass } )
+   ENDIF
+
+   RETURN
+
+/* returns path of array, hash or object, i.e. indexes and keys from
+   the outer item separated by commas */
+STATIC FUNCTION s_valToExpPath( hRefs, xId )
+
+   LOCAL aSteps := {}, aRef := hRefs[ xId ], cPath := "", n
+
+   DO WHILE aRef[ 1 ] != NIL
+      AAdd( aSteps, aRef[ 2 ] )
+      aRef := hRefs[ aRef[ 1 ] ]
+   ENDDO
+   FOR n := Len( aSteps ) TO 1 STEP -1
+      cPath += aSteps[ n ] + iif( n > 1, ",", "" )
+   NEXT
+
+   RETURN cPath
+
+/* returns path of item with given index or key in xParent */
+STATIC FUNCTION s_valToExpSite( hRefs, xParent, cStep )
+
+   LOCAL cPath := s_valToExpPath( hRefs, xParent )
+
+   RETURN iif( cPath == "", cStep, cPath + "," + cStep )
+
+STATIC FUNCTION s_valToExpItem( xVal )
+
    LOCAL v := ValType( xVal )
 
    SWITCH v
@@ -87,90 +227,11 @@ STATIC FUNCTION s_valToExp( xVal, lRaw, cInd, hRefs, cRefs, cObjs )
    CASE "T" ; RETURN 't"' + hb_TSToStr( xVal, .T. ) + '"'
    CASE "L" ; RETURN iif( xVal, ".T.", ".F." )
    CASE "S" ; RETURN "@" + xVal:name + "()"
-   CASE "O"
-      cClass := xVal:className()
-   CASE "A"
-   CASE "H"
-      tmp := __vmItemID( xVal )
-      IF cInd == NIL
-         cInd := cRefs := ""
-         hRefs := { tmp => cInd }
-      ELSEIF tmp $ hRefs
-         IF !( cRefs == "" )
-            cRefs += ","
-         ENDIF
-         cRefs += "{{" + cInd + "}," + hRefs[ tmp ] + "}"
-         RETURN "NIL"
-      ELSE
-         hRefs[ tmp ] := "{" + cInd + "}"
-         cInd += ","
-      ENDIF
-
-      IF v == "H"
-         IF Empty( xVal )
-            cVal := "{=>}"
-         ELSE
-            cVal := "{"
-            FOR EACH tmp IN xVal
-               cKey := s_valToExp( tmp:__enumKey(), lRaw )
-               cVal += iif( tmp:__enumIsFirst(), "", ", " ) + ;
-                  cKey + "=>" + ;
-                  s_valToExp( tmp, lRaw, cInd + cKey, hRefs, @cRefs, @cObjs )
-            NEXT
-            cVal += "}"
-         ENDIF
-      ELSE
-         cVal := "{"
-         IF ! lRaw .AND. v == "O"
-            FOR EACH tmp IN __objGetIVars( xVal )
-               cVal += iif( tmp:__enumIsFirst(), '{"', ', {"' ) + ;
-                       tmp[ 1 ] + '", ' + ;
-                       s_valToExp( tmp[ 2 ], lRaw, ;
-                                   cInd + hb_ntos( tmp:__enumIndex() ) + ",2", ;
-                                   hRefs, @cRefs, @cObjs ) + "}"
-            NEXT
-         ELSE
-            FOR EACH tmp IN xVal
-               cVal += iif( tmp:__enumIsFirst(), "", ", " ) + ;
-                  s_valToExp( tmp, lRaw, cInd + hb_ntos( tmp:__enumIndex() ), hRefs, @cRefs, @cObjs )
-            NEXT
-         ENDIF
-         cVal += "}"
-      ENDIF
-
-      IF v == "O"
-         IF cObjs == NIL
-            cObjs := ""
-         ELSE
-            cObjs += ","
-         ENDIF
-         cObjs += '{"' + cClass + '",'
-         IF ! cInd == ""
-            cObjs += "{" + hb_StrShrink( cInd ) + "}"
-         ENDIF
-         cObjs += "}"
-      ENDIF
-      IF cInd == ""
-         IF ! Empty( cRefs )
-            cVal := "__itemSetRef( " + cVal + ", {" + cRefs + "} )"
-         ENDIF
-         IF ! Empty( cObjs )
-            cVal := iif( lRaw, "__itemSetObjRaw( ", ;
-                               "__itemSetObj( " ) + cVal + ", {" + cObjs + "} )"
-         ENDIF
-      ENDIF
-      EXIT
    CASE "P" ; RETURN "<pointer>"
    CASE "B" ; RETURN "{|| ... }"
-   OTHERWISE
-      IF xVal == NIL
-         cVal := "NIL"
-      ELSE
-         cVal := "???:" + v
-      ENDIF
    ENDSWITCH
 
-   RETURN cVal
+   RETURN iif( xVal == NIL, "NIL", "???:" + v )
 
 FUNCTION __itemSetRef( xVal, aRefs )
 
