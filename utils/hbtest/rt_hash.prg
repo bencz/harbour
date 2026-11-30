@@ -51,6 +51,7 @@
 #include "rt_vars.ch"
 
 #include "hbhash.ch"
+#include "hbserial.ch"
 
 PROCEDURE Main_HASH()
 
@@ -156,6 +157,9 @@ PROCEDURE Main_HASH()
    HBTEST THAClone()                                     IS ".T./.F./.T./.T."
    HBTEST THDeep( 500 )                                  IS "clone 500/copia/fundo/serial 500/json 500/free"
    HBTEST THDeepClone( 100000 )                          IS "100000/fundo/.T./.F./.T./.F."
+   HBTEST THDeepSerial( 100000 )                         IS "100000/100000/A100000/A100000"
+   HBTEST THSerialBadLen()                               IS "UU"
+   HBTEST THSerialCycle()                                IS '{"a"=>1, "self"=>NIL, "arr"=>{1, NIL, "x"}}/.T./.T.'
    HBTEST THDeepRelease( 100000 )                        IS "OK/2/0/OK/OK"
    HBTEST THWide( 2000 )                                 IS "2668667000/4/.T./.F."
    HBTEST THGCMixed( 20000 )                             IS "13334/OK"
@@ -1714,3 +1718,51 @@ STATIC FUNCTION DeepWalkAny( node )
    ENDDO
 
    RETURN n
+
+/* serialization of very deep chain and deserialization of deeply nested
+   data (e.g. from network), it was recursive and exhausted C stack */
+STATIC FUNCTION THDeepSerial( nDepth )
+
+   LOCAL h := { => }, c
+
+   DeepFill( h, nDepth )
+   c := hb_ntos( DeepWalkAny( hb_Deserialize( hb_Serialize( h ) ) ) )
+   c += "/" + hb_ntos( DeepWalkAny( hb_Deserialize( hb_Serialize( h, HB_SERIALIZE_IGNOREREF ) ) ) )
+   /* nested arrays in Harbour and xHarbour formats */
+   c += "/" + ArrayDepth( hb_Deserialize( Replicate( Chr( 14 ) + Chr( 1 ), nDepth ) + Chr( 0 ) ) )
+   c += "/" + ArrayDepth( hb_Deserialize( Replicate( "A" + Replicate( Chr( 0 ), 7 ) + Chr( 1 ), nDepth ) + "Z" ) )
+
+   RETURN c
+
+STATIC FUNCTION ArrayDepth( x )
+
+   LOCAL c := ValType( x ), n := 0
+
+   DO WHILE HB_ISARRAY( x ) .AND. Len( x ) > 0
+      x := x[ 1 ]
+      n++
+   ENDDO
+
+   RETURN c + hb_ntos( n )
+
+/* cyclic references are stored as NIL when references are ignored */
+STATIC FUNCTION THSerialCycle()
+
+   LOCAL a := { 1, NIL, "x" }, h := { "a" => 1 }, y
+
+   a[ 2 ] := a
+   h[ "self" ] := h
+   h[ "arr" ] := a
+   y := hb_Deserialize( hb_Serialize( h ) )
+
+   RETURN hb_ValToExp( hb_Deserialize( hb_Serialize( h, HB_SERIALIZE_IGNOREREF ) ) ) + "/" + ;
+          V2S( y[ "self" ] == y ) + "/" + V2S( y[ "arr" ][ 2 ] == y[ "arr" ] )
+
+/* corrupted data with lengths bigger then the data, the counter of items
+   could overflow */
+STATIC FUNCTION THSerialBadLen()
+
+   LOCAL cXhb := "A" + Replicate( Chr( 255 ), 8 ) + "A" + Replicate( Chr( 0 ), 7 ) + Chr( 2 ) + "ZZ"
+   LOCAL cHb := Chr( 16 ) + Replicate( Chr( 255 ), 4 ) + Chr( 16 ) + Chr( 2 ) + Replicate( Chr( 0 ), 5 )
+
+   RETURN ValType( hb_Deserialize( cXhb ) ) + ValType( hb_Deserialize( cHb ) )

@@ -7,6 +7,31 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-11-30 13:12 UTC-0300 Alexandre Bencz
+  * src/rtl/itemseri.c
+    ! fixed crash (C stack overflow) in hb_Serialize() and hb_Deserialize()
+      of deeply nested arrays and hashes. Serialized data can come from
+      network, so crafted data with many nested arrays crashed the
+      application. Now items are processed in a loop without recursion:
+      hb_deserializeTest() counts nested items, serialization uses stack
+      of arrays and hashes and deserialization uses list of tasks, also
+      for xHarbour formats. Tested with 1000000 levels. Serialized data
+      is the same as before. Compressed data inside compressed data is
+      still decoded recursively but up to 16 levels.
+    ! fixed deserialization of corrupted data with lengths of arrays or
+      hashes bigger then the data, now such data is refused.
+    ! fixed references to items deserialized as values of xHarbour
+      objects and default values of hashes, they pointed to released or
+      reused memory.
+    ! fixed infinite recursion (crash) in hb_Serialize() with
+      HB_SERIALIZE_IGNOREREF when array or hash references itself
+      directly or by nested items, such cyclic reference is stored as
+      NIL now.
+
+  * utils/hbtest/rt_hash.prg
+    + added tests for serialization of deep and cyclic structures and
+      for corrupted data
+
 2026-11-30 12:54 UTC-0300 Alexandre Bencz
   * include/hbapi.h
   * src/vm/arrays.c
