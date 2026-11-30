@@ -1085,6 +1085,7 @@ void hb_vmInit( HB_BOOL bStartMainProc )
 #endif
 
    hb_xinit();
+   hb_hashInit();    /* the key of hash function, before any hash is created */
 
    hb_vmSetExceptionHandler();
 

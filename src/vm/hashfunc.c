@@ -85,9 +85,16 @@ HB_FUNC( HB_HHASKEY )
 
    if( pHash && pKey )
    {
-      HB_SIZE nPos;
-      hb_retl( hb_hashScanSoft( pHash, pKey, &nPos ) );
-      hb_storns( nPos, 3 );
+      /* position is calculated only when it's requested because
+         it may need hash scanning */
+      if( HB_ISBYREF( 3 ) )
+      {
+         HB_SIZE nPos;
+         hb_retl( hb_hashScanSoft( pHash, pKey, &nPos ) );
+         hb_storns( nPos, 3 );
+      }
+      else
+         hb_retl( hb_hashScanSoft( pHash, pKey, NULL ) );
    }
    else
       hb_errRT_BASE( EG_ARG, 1123, NULL, HB_ERR_FUNCNAME, HB_ERR_ARGS_BASEPARAMS );
@@ -509,7 +516,7 @@ HB_FUNC( HB_HSCAN )
          {
             PHB_ITEM pKey = hb_hashGetKeyAt( pHash, nStart );
             PHB_ITEM pVal = hb_hashGetValueAt( pHash, nStart );
-            if( pKey && pValue )
+            if( pKey && pVal )
             {
                hb_vmPushEvalSym();
                hb_vmPush( pValue );

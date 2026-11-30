@@ -7,6 +7,76 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-11-30 11:55 UTC-0300 Alexandre Bencz
+  * src/vm/hashes.c
+    % new implementation of hash items with binary keys (HB_HASH_BINARY,
+      the default). Before hashes were sorted arrays with binary search,
+      so adding and deleting keys needed O(n) time and building or
+      cleaning big hashes was O(n^2), e.g. deleting 40000 keys from hash
+      with 1000000 keys took more then 2 minutes.
+      Now they use real hash table: pairs are kept in an array and open
+      addressing index (linear probing) keeps their positions. Lookup,
+      insertion and deletion take O(1) time in the average.
+      Measured times per operation on hash with 1000000 string keys:
+      insertion 39 us -> 0.13 us, lookup 1 us -> 0.12 us,
+      deletion 4 ms -> 0.33 us.
+      Hash values are calculated by HalfSipHash-1-3 which needs only
+      32-bit integers. It's keyed hash function, the key is initialized
+      at HVM startup, so attackers cannot create many keys with the same
+      hash value (hash flooding, e.g. in JSON data). It's not visible for
+      users because iteration order never depends on hash values.
+      Hashes with up to 8 allocated pairs do not use index and hash
+      values, they are scanned linearly.
+      With HB_HASH_KEEPORDER (the default) pairs are kept in insertion
+      order. Deleted pairs leave holes which are removed when the pair
+      array is full or when there are more holes then pairs. Positions of
+      pairs after holes are translated by Fenwick tree in O(log n) time,
+      so positional access (hb_HKeyAt(), hb_HValueAt(), hb_HDelAt(),
+      FOR EACH, ...) is fast also after deleting keys.
+      Without HB_HASH_KEEPORDER pairs are not moved and additional array
+      keeps their positions in key order, it's updated when keys are
+      added or deleted (binary search and memmove() of positions, before
+      whole pairs were moved).
+      Reading the hash never changes it (except after changing hash flags
+      or keys when HB_HASH_RESORT is set, the same as before), so many
+      threads can read the same hash.
+      Case insensitive hashes and hashes using codepage collation still
+      use sorted array because it's not possible to create hash function
+      compatible with collation rules. Their memory grows by 50% now
+      instead of by 16 pairs.
+    ! fixed NaN used as hash key, it was equal to any number, so
+      h[ nNaN ] := x replaced value of other numeric key and broke binary
+      search. Now NaN is equal only to NaN.
+    ! fixed comparison of integer and double keys, they were compared as
+      double numbers so the order was not transitive for numbers bigger
+      then 2^53, e.g. keys 2^53+1 (integer) and 2^53 (double) were equal
+      and one replaced the other. Now they are equal only when they have
+      exactly the same value.
+    ; INCOMPATIBLE: NaN and big integer keys work as described above.
+      Duplicated keys restored by hb_Deserialize() from corrupted data or
+      created by changing keys in place are merged (the last value is
+      used) and pairs with wrong key types are removed, before they were
+      kept. After hb_HBinary(), hb_HCaseMatch() or hb_HKeepOrder() the new
+      order of pairs is used immediately, before FOR EACH could see the
+      old order until next key lookup. hb_HClone() keeps allocated size of
+      source hash. hb_HHasKey( h, k, @n ) for not existing key in hash
+      with HB_HASH_KEEPORDER needs O(n) time (before O(log n)).
+
+  * include/hbvm.h
+  * src/vm/hvm.c
+    + hb_hashInit() called by hb_vmInit() to initialize the key of hash
+      function before any hash is created
+
+  * src/vm/hashfunc.c
+    % hb_HHasKey() calculates position (3rd parameter) only when it's
+      passed by reference
+    ! fixed checked variable in hb_HScan() with codeblock (pVal instead
+      of pValue)
+
+  * utils/hbtest/rt_hash.prg
+    + added tests for NaN and big integer keys and for corrupted
+      serialized hashes with duplicated keys and keys of wrong type
+
 2026-11-30 10:25 UTC-0300 Alexandre Bencz
   + utils/hbtest/rt_hash.prg
   * utils/hbtest/hbtest.hbp

@@ -71,6 +71,10 @@ PROCEDURE Main_HASH()
    HBTEST THEquiv()                                      IS "1=b/0=nz/d20200101=t,t20200101000001000=t1/4"
    HBTEST THStrKeys()                                    IS '"a"=1,"A"=2,"a "=3,""=4,"'+ Chr( 0 ) + '"=5/5'
    HBTEST THPtrKeys()                                    IS "3/4/2/NPDC"
+   HBTEST THNaNKey()                                     IS "3/a/b/x/.T./1=a,2=b,NaN=x"
+   IF hbtest_Int64()
+      HBTEST THBigIntKey()                               IS "2/a/b/.F./.T."
+   ENDIF
 
    /* positional access */
    HBTEST THPos()                                        IS 'b/3/10/{b,2}/3/0/"a"=10,"c"=3'
@@ -134,6 +138,12 @@ PROCEDURE Main_HASH()
    /* serialization and JSON keep order and flags */
    HBTEST THSerial()                                     IS "OK/OK/OK/OK/OK"
    HBTEST THJson()                                       IS '{"b":1,"a":{"y":2,"x":3}}/"z"=3,"y"=2'
+
+   /* corrupted serialized data: duplicated and wrong keys */
+   HBTEST THBadSerial( .T., .F. )                        IS '4/"kk1"=2,"kk3"=3,"kk4"=4,"kk5"=5/{kk1,kk3,kk4,kk5}'
+   HBTEST THBadSerial( .F., .F. )                        IS '4/"kk1"=2,"kk3"=3,"kk4"=4,"kk5"=5/{kk1,kk3,kk4,kk5}'
+   HBTEST THBadSerial( .T., .T. )                        IS '4/"kk1"=1,"kk3"=3,"kk4"=4,"kk5"=5/{kk1,kk3,kk4,kk5}'
+   HBTEST THBadSerial( .F., .T. )                        IS '4/"kk1"=1,"kk3"=3,"kk4"=4,"kk5"=5/{kk1,kk3,kk4,kk5}'
 
    /* GC with cyclic references */
    HBTEST THGC()                                         IS "OK"
@@ -287,6 +297,39 @@ STATIC FUNCTION THStrKeys()
    h[ "a" ] := 1
 
    RETURN HDump( h ) + "/" + hb_ntos( Len( h ) )
+
+/* NaN is equal only to NaN, before it was equal to any number */
+STATIC FUNCTION THNaNKey()
+
+   LOCAL h := { 1 => "a", 2 => "b" }, nNaN := Log( -1 ) - Log( -1 ), cResult, n
+
+   h[ nNaN ] := "x"
+   cResult := hb_ntos( Len( h ) ) + "/" + h[ 1 ] + "/" + h[ 2 ] + "/" + h[ nNaN ]
+   cResult += "/" + V2S( hb_HHasKey( h, Log( -1 ) - Log( -1 ) ) ) + "/"
+   FOR n := 1 TO Len( h )
+      cResult += iif( n == 1, "", "," ) + ;
+                 iif( hb_HKeyAt( h, n ) == hb_HKeyAt( h, n ), hb_ntos( hb_HKeyAt( h, n ) ), "NaN" ) + ;
+                 "=" + hb_HValueAt( h, n )
+   NEXT
+
+   RETURN cResult
+
+/* integer and double keys are equal only when they have exactly the same
+   value, 2^53 + 1 converted to double gives 2^53 */
+STATIC FUNCTION THBigIntKey()
+
+   LOCAL h := { => }, nInt := 1, nDbl, n
+
+   FOR n := 1 TO 53
+      nInt := nInt * 2
+   NEXT
+   nDbl := nInt + 0.5 - 0.5      /* 2^53 as double */
+   nInt++
+   h[ nInt ] := "a"
+   h[ nDbl ] := "b"
+
+   RETURN hb_ntos( Len( h ) ) + "/" + h[ nInt ] + "/" + h[ nInt - 1 ] + "/" + ;
+          V2S( hb_HHasKey( h, nInt + 1 ) ) + "/" + V2S( hb_HHasKey( h, nDbl ) )
 
 STATIC FUNCTION THPtrKeys()
 
@@ -807,6 +850,29 @@ STATIC FUNCTION THSerial()
    h2 := hb_Deserialize( hb_Serialize( h ) )
    cResult += "/" + iif( HDump( h2 ) == HDump( h ) .AND. ;
                          h2[ "k" + hb_ntos( Int( 500 * 7919 % 1009 ) ) ] == 500, "OK", "big" )
+
+   RETURN cResult
+
+/* duplicated key (the last value is used) or key with wrong type
+   (it's removed) in corrupted serialized data */
+STATIC FUNCTION THBadSerial( lKeepOrder, lWrongType )
+
+   LOCAL h := { => }, n, c, cResult
+
+   hb_HKeepOrder( h, lKeepOrder )
+   FOR n := 1 TO 5
+      h[ "kk" + hb_ntos( n ) ] := n
+   NEXT
+   c := StrTran( hb_Serialize( h ), hb_Serialize( "kk2" ), ;
+                 iif( lWrongType, hb_Serialize( .T. ), hb_Serialize( "kk1" ) ) )
+   h := hb_Deserialize( c )
+   cResult := hb_ntos( Len( h ) ) + "/" + HDump( h ) + "/" + V2S( hb_HKeys( h ) )
+   /* the hash has to work after it */
+   hb_HDelAt( h, 2 )
+   h[ "kk3" ] := 0
+   IF Len( h ) != 4 .OR. ! h[ "kk3" ] == 0 .OR. hb_HPos( h, "kk3" ) != iif( lKeepOrder, 4, 2 )
+      cResult += "/broken"
+   ENDIF
 
    RETURN cResult
 
