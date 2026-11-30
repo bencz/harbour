@@ -56,6 +56,7 @@
 #include "hbapierr.h"
 #include "hbapigt.h"
 #include "hbvm.h"
+#include "hbdate.h"
 #include "error.ch"
 
 #if ! defined( HB_GC_PTR )
@@ -124,22 +125,20 @@ typedef struct HB_GARBAGE_
 #define HB_GC_DELETE       2  /* item marked to delete */
 #define HB_GC_DELETELST    4  /* item will be deleted during finalization */
 
-#ifdef HB_GC_AUTO
-#define HB_GC_AUTO_MAX        ( ( HB_PTRUINT ) ( -1 ) )
 /* number of allocated memory blocks */
 static HB_PTRUINT s_ulBlocks = 0;
 /* number of allocated memory blocks after last GC activation */
 static HB_PTRUINT s_ulBlocksMarked = 0;
+
+#define HB_GC_AUTO_INC()      ++s_ulBlocks
+#define HB_GC_AUTO_DEC()      --s_ulBlocks
+
+#ifdef HB_GC_AUTO
+#define HB_GC_AUTO_MAX        ( ( HB_PTRUINT ) ( -1 ) )
 /* number of memory blocks between automatic GC activation */
 static HB_PTRUINT s_ulBlocksAuto = 0;
 /* number of allocated memory blocks which should force next GC activation */
 static HB_PTRUINT s_ulBlocksCheck = 0;
-
-#  define HB_GC_AUTO_INC()    ++s_ulBlocks
-#  define HB_GC_AUTO_DEC()    --s_ulBlocks
-#else
-#  define HB_GC_AUTO_INC()    do {} while( 0 )
-#  define HB_GC_AUTO_DEC()    do {} while( 0 )
 #endif
 
 /* pointer to memory block that will be checked in next step */
@@ -156,6 +155,32 @@ static PHB_GARBAGE s_pDeletedBlock = NULL;
  * hb_gcRefDeferFree() and hb_gcRefFinalize()
  */
 static PHB_GARBAGE s_pReleaseBlock = NULL;
+
+/* Pacing of garbage collection requested in idle state. Collection time
+ * grows with the number of live blocks, so when a program keeps a lot of
+ * data in memory, collections activated after each key or each pass over
+ * background tasks would use most of CPU time while the program only waits.
+ * hb_gcCollectIdle() does not start new collection sooner than
+ * HB_GC_IDLE_FACTOR times the duration of the previous one after it
+ * finished, so collections in idle state use at most about
+ * 1 / ( HB_GC_IDLE_FACTOR + 1 ) of CPU time. Collections shorter than
+ * 1 millisecond are not delayed at all. Only scanning of blocks is timed,
+ * destructors and releasing of garbage are not, so more garbage does not
+ * delay next collection. The delay is never longer than
+ * HB_GC_IDLE_MAXDELAY milliseconds and collection is not delayed when
+ * the number of blocks doubled since the previous one (e.g. cyclic
+ * garbage created quickly), so memory usage is limited.
+ */
+#ifndef HB_GC_IDLE_FACTOR
+#  define HB_GC_IDLE_FACTOR   20
+#endif
+#ifndef HB_GC_IDLE_MAXDELAY
+#  define HB_GC_IDLE_MAXDELAY 60000
+#endif
+
+/* time when the last collection finished and its duration in milliseconds */
+static HB_MAXUINT s_nCollectEnd = 0;
+static HB_MAXUINT s_nCollectTime = 0;
 
 /* marks if block releasing is requested during garbage collecting */
 static HB_BOOL volatile s_bCollecting = HB_FALSE;
@@ -246,8 +271,8 @@ void * hb_gcAllocRaw( HB_SIZE nSize, const HB_GC_FUNCS * pFuncs )
       HB_GC_LOCK();
       pAlloc->used = s_uUsedFlag;
    }
-   HB_GC_AUTO_INC();
 #endif
+   HB_GC_AUTO_INC();
    hb_gcLink( &s_pCurrBlock, pAlloc );
    HB_GC_UNLOCK();
 
@@ -709,6 +734,7 @@ void hb_gcCollectAll( HB_BOOL fForce )
    if( ! s_bCollecting && hb_vmSuspendThreads( fForce ) )
    {
       PHB_GARBAGE pAlloc, pDelete;
+      HB_MAXUINT nStart = hb_timerGet();
 
       if( ! s_pCurrBlock || s_bCollecting )
       {
@@ -803,9 +829,10 @@ void hb_gcCollectAll( HB_BOOL fForce )
        */
       s_uUsedFlag ^= HB_GC_USED_FLAG;
 
-#ifdef HB_GC_AUTO
-      /* store number of marked blocks for automatic GC activation */
+      /* store number of marked blocks for automatic GC activation
+         and for hb_gcCollectIdle() */
       s_ulBlocksMarked = s_ulBlocks;
+#ifdef HB_GC_AUTO
       if( s_ulBlocksAuto == 0 )
          s_ulBlocksCheck = HB_GC_AUTO_MAX;
       else
@@ -818,6 +845,23 @@ void hb_gcCollectAll( HB_BOOL fForce )
 
       /* call memory manager cleanup function */
       hb_xclean();
+
+      /* store the time used by scanning of blocks for hb_gcCollectIdle(),
+         without destructors and releasing of garbage executed below */
+      {
+         HB_MAXUINT nEnd = hb_timerGet();
+         /* unsigned difference is also correct when timer value wraps,
+            when system clock is changed during collection the result
+            may be wrong, so it's limited */
+         HB_MAXUINT nTime = nEnd - nStart;
+
+         if( nTime > ( HB_MAXUINT ) HB_GC_IDLE_MAXDELAY )
+            nTime = HB_GC_IDLE_MAXDELAY;
+         HB_GC_LOCK();
+         s_nCollectEnd = nEnd;
+         s_nCollectTime = nTime;
+         HB_GC_UNLOCK();
+      }
 
       /* resume suspended threads */
       hb_vmResumeThreads();
@@ -859,6 +903,39 @@ void hb_gcCollectAll( HB_BOOL fForce )
 
       s_bCollecting = HB_FALSE;
    }
+}
+
+/* Collects garbage requested in idle state, returns HB_FALSE when the
+ * collection has to be postponed because the previous one took a lot of
+ * time and it finished recently (see HB_GC_IDLE_FACTOR above), then
+ * the caller should try again later.
+ */
+HB_BOOL hb_gcCollectIdle( void )
+{
+   HB_MAXUINT nEnd, nTime;
+   HB_BOOL fGrown;
+
+   HB_GC_LOCK();
+   nEnd = s_nCollectEnd;
+   nTime = s_nCollectTime;
+   fGrown = s_ulBlocks / 2 >= s_ulBlocksMarked;
+   HB_GC_UNLOCK();
+
+   if( nTime > 0 && ! fGrown )
+   {
+      /* unsigned difference is correct when timer value wraps, time
+         which goes back (non monotonic system clock) gives big value
+         and it's treated as elapsed */
+      HB_MAXUINT nElapsed = hb_timerGet() - nEnd;
+      HB_MAXUINT nDelay = nTime >= ( HB_MAXUINT ) ( HB_GC_IDLE_MAXDELAY / HB_GC_IDLE_FACTOR ) ?
+                          ( HB_MAXUINT ) HB_GC_IDLE_MAXDELAY : nTime * HB_GC_IDLE_FACTOR;
+
+      if( nElapsed < nDelay )
+         return HB_FALSE;
+   }
+
+   hb_gcCollectAll( HB_FALSE );
+   return HB_TRUE;
 }
 
 

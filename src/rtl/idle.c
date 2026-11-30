@@ -56,7 +56,7 @@
 
 typedef struct
 {
-   HB_BOOL    fCollectGarbage;      /* flag to force GC activation in idle state */
+   HB_BOOL    fCollectGarbage;      /* flag to activate GC in idle state */
    HB_BOOL    fIamIdle;             /* flag to prevent recursive calls of hb_idleState() */
    int        iIdleTask;            /* current task to be executed */
    int        iIdleMaxTask;         /* number of tasks in the list */
@@ -99,11 +99,10 @@ void hb_idleState( void )
       hb_releaseCPU();
       if( hb_vmRequestQuery() == 0 )
       {
-         if( pIdleData->fCollectGarbage )
-         {
-            hb_gcCollectAll( HB_FALSE );
+         /* garbage collection can be postponed when the previous one
+            took a lot of time recently, then the request remains */
+         if( pIdleData->fCollectGarbage && hb_gcCollectIdle() )
             pIdleData->fCollectGarbage = HB_FALSE;
-         }
 
          if( pIdleData->pIdleTasks && pIdleData->iIdleTask < pIdleData->iIdleMaxTask )
          {

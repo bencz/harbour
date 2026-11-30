@@ -2631,6 +2631,7 @@ hb_fsWriteLarge
 hb_gcAllocate
 hb_gcCollect
 hb_gcCollectAll
+hb_gcCollectIdle
 hb_gcDummyClear
 hb_gcDummyMark
 hb_gcFree

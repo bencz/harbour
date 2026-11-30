@@ -633,6 +633,7 @@ extern void       hb_gcRefFinalize( void * pAlloc ); /* execute clean-up functio
 #endif /* _HB_API_INTERNAL_ */
 extern HB_EXPORT void         hb_gcCollect( void ); /* checks if a single memory block can be released */
 extern HB_EXPORT void         hb_gcCollectAll( HB_BOOL fForce ); /* checks if all memory blocks can be released */
+extern HB_EXPORT HB_BOOL      hb_gcCollectIdle( void ); /* collects garbage in idle state unless the previous collection took a lot of time recently */
 
 /* Extend API */
 extern HB_EXPORT HB_ULONG     hb_parinfo( int iParam ); /* Determine the param count or data type */

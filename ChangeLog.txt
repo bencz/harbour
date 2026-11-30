@@ -7,6 +7,45 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-11-30 14:13 UTC-0300 Alexandre Bencz
+  * include/hbapi.h
+  * src/harbour.def
+  * src/vm/garbage.c
+    + added hb_gcCollectIdle() - collects garbage requested in idle state
+      unless the previous collection took a lot of time and it finished
+      recently. New collection is not started sooner than
+      HB_GC_IDLE_FACTOR (20) times the time used by the previous one
+      after it finished, but the delay is never longer than
+      HB_GC_IDLE_MAXDELAY (60000 ms) and there is no delay when the number
+      of GC blocks doubled since the previous collection, so quickly
+      created cyclic garbage does not increase memory usage. Only marking
+      and sweeping are timed, not destructors and releasing of garbage.
+      Collections shorter than 1 ms are never delayed. Time is taken from
+      hb_timerGet() using unsigned differences, so timer wrap and system
+      clock changes cannot stop the collection for long time. Pacing data
+      is global (GC is global) and protected by GC lock.
+    * number of GC blocks is counted also without HB_GC_AUTO
+
+  * src/rtl/idle.c
+    ! fixed high CPU usage in idle state of programs which keep a lot of
+      data in memory. Full garbage collection was executed after each key,
+      after each Inkey( n ) / hb_idleSleep() return and after each pass
+      over background tasks with SET IDLEREPEAT ON. With millions of live
+      items a single collection takes 100-400 ms, so a program waiting for
+      a key used 70-90 % of CPU, background tasks were executed rarely,
+      threads waiting in hb_idleSleep() were blocked by GC and Inkey()
+      loops with timeout were slower. Now idle state uses
+      hb_gcCollectIdle(); the GC request remains pending when collection
+      is postponed. With 1000000 items: 3 background tasks 67 % -> 5 % of
+      CPU, loop of Inkey( 0.1 ) 72 % -> 4 %, thread with hb_idleSleep()
+      loop 80 % -> 6 %, hb_idleState() loop 6 %. Programs with small heap
+      work as before.
+    * HB_IDLESTATE() uses the same pacing, use hb_gcAll() to collect
+      garbage at once
+
+  * doc/en/idle.txt
+    * documented postponed garbage collection in idle state
+
 2026-11-30 13:26 UTC-0300 Alexandre Bencz
   * src/rtl/valtoexp.prg
     ! fixed crash (C stack overflow) in hb_ValToExp() of deeply nested

@@ -19,6 +19,15 @@
       the CPU time slices for some poor platforms that are not smart enough
       to detect it automatically.
 
+      The time of garbage collection grows with the number of live items
+      (arrays, hashes, objects, codeblocks). When the previous collection
+      took a lot of time and it finished recently, the garbage collection
+      in idle state is postponed (up to 20 times the time of the previous
+      collection, but not longer than 60 seconds and not when the number
+      of items doubled), so it does not use most of CPU time when
+      a program which keeps a lot of data in memory waits for a key.
+      Use hb_gcAll() to collect garbage at once.
+
       For defining the background tasks see the hb_idleAdd() and hb_idleDel()
       functions.
 
