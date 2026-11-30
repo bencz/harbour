@@ -2552,12 +2552,25 @@ HB_COUNTER hb_hashRefs( PHB_ITEM pHash )
       return 0;
 }
 
+/* creates new hash in pDest, its pairs are copied later by
+ * hb_hashCloneFill() called from hb_nestedCloneDefer() loop, so deeply
+ * nested hashes and arrays are cloned without recursion
+ */
 void hb_hashCloneBody( PHB_ITEM pDest, PHB_ITEM pHash, PHB_NESTED_CLONED pClonedList )
+{
+   HB_TRACE( HB_TR_DEBUG, ( "hb_hashCloneBody(%p,%p,%p)", ( void * ) pDest, ( void * ) pHash, ( void * ) pClonedList ) );
+
+   hb_hashNew( pDest );
+   hb_nestedCloneDefer( pClonedList, pDest, pHash );
+}
+
+/* copies pairs to the empty hash created by hb_hashCloneBody() */
+void hb_hashCloneFill( PHB_ITEM pDest, PHB_ITEM pHash, PHB_NESTED_CLONED pClonedList )
 {
    PHB_BASEHASH pSrcBase, pDstBase;
    HB_SIZE nPos;
 
-   HB_TRACE( HB_TR_DEBUG, ( "hb_hashCloneBody(%p,%p,%p)", ( void * ) pDest, ( void * ) pHash, ( void * ) pClonedList ) );
+   HB_TRACE( HB_TR_DEBUG, ( "hb_hashCloneFill(%p,%p,%p)", ( void * ) pDest, ( void * ) pHash, ( void * ) pClonedList ) );
 
    pSrcBase = pHash->item.asHash.value;
    if( HB_HASH_ISBINARY( pSrcBase ) )
@@ -2565,7 +2578,6 @@ void hb_hashCloneBody( PHB_ITEM pDest, PHB_ITEM pHash, PHB_NESTED_CLONED pCloned
    else if( pSrcBase->iFlags & HB_HASH_RESORT )
       hb_hashSortDo( pSrcBase );
 
-   hb_hashNew( pDest );
    pDstBase = pDest->item.asHash.value;
    pDstBase->iFlags = pSrcBase->iFlags;
    if( pSrcBase->pDefault )

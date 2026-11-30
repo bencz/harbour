@@ -469,6 +469,12 @@ typedef struct
    HB_SIZE        nSize;
    HB_SIZE        nCount;
    PHB_NESTED_REF pRefs;
+   /* arrays and hashes created but not filled yet, they are filled
+      in a loop instead of recursive calls */
+   HB_SIZE        nPendingSize;
+   HB_SIZE        nPending;
+   PHB_NESTED_REF pPending;
+   HB_BOOL        fRunning;
 } HB_NESTED_CLONED, * PHB_NESTED_CLONED;
 
 #endif /* _HB_API_INTERNAL_ */
@@ -875,7 +881,9 @@ extern void hb_arraySwap( PHB_ITEM pArray1, PHB_ITEM pArray2 );
 extern void hb_nestedCloneInit( PHB_NESTED_CLONED pClonedList, void * pValue, PHB_ITEM pDest );
 extern void hb_nestedCloneFree( PHB_NESTED_CLONED pClonedList );
 extern void hb_nestedCloneDo( PHB_ITEM pDstItem, PHB_ITEM pSrcItem, PHB_NESTED_CLONED pClonedList );
+extern void hb_nestedCloneDefer( PHB_NESTED_CLONED pClonedList, PHB_ITEM pDest, PHB_ITEM pSrc );
 extern void hb_hashCloneBody( PHB_ITEM pDest, PHB_ITEM pHash, PHB_NESTED_CLONED pClonedList );
+extern void hb_hashCloneFill( PHB_ITEM pDest, PHB_ITEM pHash, PHB_NESTED_CLONED pClonedList );
 /* release of nested arrays and hashes in a loop instead of recursion */
 extern void     hb_nestedRelease( PHB_ITEM pItem );
 extern HB_BOOL  hb_hashReleaseDefer( struct _HB_BASEHASH * pBaseHash );

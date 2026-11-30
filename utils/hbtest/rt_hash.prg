@@ -155,6 +155,7 @@ PROCEDURE Main_HASH()
    HBTEST THCloneCycles()                                IS ".F./.T./.T./.T./.F./.T./.F."
    HBTEST THAClone()                                     IS ".T./.F./.T./.T."
    HBTEST THDeep( 500 )                                  IS "clone 500/copia/fundo/serial 500/json 500/free"
+   HBTEST THDeepClone( 100000 )                          IS "100000/fundo/.T./.F./.T./.F."
    HBTEST THDeepRelease( 100000 )                        IS "OK/2/0/OK/OK"
    HBTEST THWide( 2000 )                                 IS "2668667000/4/.T./.F."
    HBTEST THGCMixed( 20000 )                             IS "13334/OK"
@@ -1683,3 +1684,33 @@ STATIC FUNCTION DeepChain( nDepth )
    NEXT
 
    RETURN h
+
+/* clone of very deep chain of hashes and arrays with reference to the
+   first hash at the end, it was recursive and exhausted C stack */
+STATIC FUNCTION THDeepClone( nDepth )
+
+   LOCAL h := { => }, g, a, node
+
+   DeepFill( h, nDepth )
+   DeepBottom( h )[ "back" ] := h
+   g := hb_HClone( h )
+   node := DeepBottom( g )
+   a := AClone( { h, h } )
+
+   RETURN hb_ntos( DeepWalkAny( g ) ) + "/" + node[ "fim" ] + "/" + ;
+          V2S( node[ "back" ] == g ) + "/" + V2S( node[ "back" ] == h ) + "/" + ;
+          V2S( a[ 1 ] == a[ 2 ] ) + "/" + V2S( a[ 1 ] == h )
+
+STATIC FUNCTION DeepWalkAny( node )
+
+   LOCAL n := 0
+
+   DO WHILE HB_ISHASH( node ) .AND. !( "fim" $ node )
+      node := node[ "n" ]
+      IF HB_ISARRAY( node )
+         node := node[ 1 ]
+      ENDIF
+      n++
+   ENDDO
+
+   RETURN n

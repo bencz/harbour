@@ -1637,25 +1637,92 @@ HB_BOOL hb_arrayCopy( PHB_ITEM pSrcArray, PHB_ITEM pDstArray, HB_SIZE * pnStart,
       return HB_FALSE;
 }
 
-static void hb_arrayCloneBody( PHB_ITEM pDest, PHB_ITEM pArray, PHB_NESTED_CLONED pClonedList )
+/* Nested arrays and hashes are cloned without recursion: new array or
+ * hash is created and registered (for cyclic and shared references) at
+ * once, its items are copied later by hb_nestedCloneRun() loop. Items
+ * which are arrays or hashes create new pending ones.
+ */
+
+/* copies items of array created by hb_arrayCloneBody() */
+static void hb_arrayCloneFill( PHB_ITEM pDest, PHB_ITEM pArray, PHB_NESTED_CLONED pClonedList )
 {
-   PHB_ITEM pSrcItem, pDstItem;
-   HB_SIZE nLen;
+   PHB_ITEM pSrcItem = pArray->item.asArray.value->pItems,
+            pDstItem = pDest->item.asArray.value->pItems;
+   HB_SIZE nLen = pArray->item.asArray.value->nLen;
 
-   HB_TRACE( HB_TR_DEBUG, ( "hb_arrayCloneBody(%p, %p, %p)", ( void * ) pDest, ( void * ) pArray, ( void * ) pClonedList ) );
-
-   nLen = pArray->item.asArray.value->nLen;
-   hb_arrayNew( pDest, nLen );
-   pDest->item.asArray.value->uiClass = pArray->item.asArray.value->uiClass;
-   pSrcItem = pArray->item.asArray.value->pItems;
-   pDstItem = pDest->item.asArray.value->pItems;
-
+   if( nLen > pDest->item.asArray.value->nLen )
+      nLen = pDest->item.asArray.value->nLen;
    while( nLen-- )
       hb_nestedCloneDo( pDstItem++, pSrcItem++, pClonedList );
 }
 
+/* fills pending arrays and hashes */
+static void hb_nestedCloneRun( PHB_NESTED_CLONED pClonedList )
+{
+   pClonedList->fRunning = HB_TRUE;
+   while( pClonedList->nPending )
+   {
+      PHB_NESTED_REF pRef = &pClonedList->pPending[ --pClonedList->nPending ];
+      PHB_ITEM pDest = pRef->pDest;
+      HB_ITEM src;
+
+      /* source item is rebuilt from the pointer to array or hash which
+         does not depend on the place where the source item was stored */
+      if( HB_IS_HASH( pDest ) )
+      {
+         src.type = HB_IT_HASH;
+         src.item.asHash.value = ( PHB_BASEHASH ) pRef->value;
+         hb_hashCloneFill( pDest, &src, pClonedList );
+      }
+      else
+      {
+         src.type = HB_IT_ARRAY;
+         src.item.asArray.value = ( PHB_BASEARRAY ) pRef->value;
+         hb_arrayCloneFill( pDest, &src, pClonedList );
+      }
+   }
+   pClonedList->fRunning = HB_FALSE;
+}
+
+/* registers created array or hash which items have to be copied,
+ * the outer call fills all of them in a loop
+ */
+void hb_nestedCloneDefer( PHB_NESTED_CLONED pClonedList, PHB_ITEM pDest, PHB_ITEM pSrc )
+{
+   if( pClonedList->nPending == pClonedList->nPendingSize )
+   {
+      pClonedList->nPendingSize += pClonedList->nPendingSize ?
+                                   pClonedList->nPendingSize >> 1 : 16;
+      pClonedList->pPending = ( PHB_NESTED_REF )
+                  hb_xrealloc( pClonedList->pPending,
+                               pClonedList->nPendingSize * sizeof( HB_NESTED_REF ) );
+   }
+   pClonedList->pPending[ pClonedList->nPending ].value = HB_IS_HASH( pSrc ) ?
+                                   ( void * ) pSrc->item.asHash.value :
+                                   ( void * ) pSrc->item.asArray.value;
+   pClonedList->pPending[ pClonedList->nPending ].pDest = pDest;
+   pClonedList->nPending++;
+
+   if( ! pClonedList->fRunning )
+      hb_nestedCloneRun( pClonedList );
+}
+
+static void hb_arrayCloneBody( PHB_ITEM pDest, PHB_ITEM pArray, PHB_NESTED_CLONED pClonedList )
+{
+   HB_TRACE( HB_TR_DEBUG, ( "hb_arrayCloneBody(%p, %p, %p)", ( void * ) pDest, ( void * ) pArray, ( void * ) pClonedList ) );
+
+   hb_arrayNew( pDest, pArray->item.asArray.value->nLen );
+   pDest->item.asArray.value->uiClass = pArray->item.asArray.value->uiClass;
+   if( pArray->item.asArray.value->nLen )
+      hb_nestedCloneDefer( pClonedList, pDest, pArray );
+}
+
 void hb_nestedCloneInit( PHB_NESTED_CLONED pClonedList, void * pValue, PHB_ITEM pDest )
 {
+   pClonedList->nPendingSize = pClonedList->nPending = 0;
+   pClonedList->pPending = NULL;
+   pClonedList->fRunning = HB_FALSE;
+
    if( hb_gcRefCount( pValue ) > 1 )
    {
       pClonedList->nCount = 1;
@@ -1676,6 +1743,8 @@ void hb_nestedCloneFree( PHB_NESTED_CLONED pClonedList )
 {
    if( pClonedList->pRefs )
       hb_xfree( pClonedList->pRefs );
+   if( pClonedList->pPending )
+      hb_xfree( pClonedList->pPending );
 }
 
 static HB_BOOL hb_nestedCloneFind( PHB_NESTED_CLONED pClonedList, void * pValue, PHB_ITEM pDest )
