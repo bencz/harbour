@@ -13,4 +13,5 @@ rt_str.prg
 rt_stra.prg
 rt_trans.prg
 rt_class.prg
+rt_hash.prg
 rt_miscc.c

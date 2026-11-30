@@ -1,0 +1,1035 @@
+/*
+ * Regression tests for hash items
+ *
+ * Copyright 2026 Alexandre Bencz
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2, or (at your option)
+ * any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; see the file LICENSE.txt.  If not, write to
+ * the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+ * Boston, MA 02110-1301 USA (or visit https://www.gnu.org/licenses/).
+ *
+ * As a special exception, the Harbour Project gives permission for
+ * additional uses of the text contained in its release of Harbour.
+ *
+ * The exception is that, if you link the Harbour libraries with other
+ * files to produce an executable, this does not by itself cause the
+ * resulting executable to be covered by the GNU General Public License.
+ * Your use of that executable is in no way restricted on account of
+ * linking the Harbour library code into it.
+ *
+ * This exception does not however invalidate any other reasons why
+ * the executable file might be covered by the GNU General Public License.
+ *
+ * This exception applies only to the code released by the Harbour
+ * Project under the name Harbour.  If you copy code from other
+ * Harbour Project or Free Software Foundation releases into a copy of
+ * Harbour, as the General Public License permits, the exception does
+ * not apply to the code that you add in this way.  To avoid misleading
+ * anyone as to the status of such modified files, you must delete
+ * this exception notice from them.
+ *
+ * If you write modifications of your own for Harbour, it is your choice
+ * whether to permit this exception to apply to your modifications.
+ * If you do not wish that, delete this exception notice.
+ *
+ */
+
+
+#include "rt_main.ch"
+
+/* Don't change the position of this #include. */
+#include "rt_vars.ch"
+
+#include "hbhash.ch"
+
+PROCEDURE Main_HASH()
+
+   /* literals, length, duplicated keys */
+   HBTEST HDump( { => } )                                IS ""
+   HBTEST HDump( { "b" => 1, "a" => 2, 3 => "c" } )      IS '"b"=1,"a"=2,3=c'
+   HBTEST Len( { "b" => 1, "a" => 2, 3 => "c" } )        IS 3
+   HBTEST HDump( { 1 => "a", 1.0 => "b", 1.5 => "c" } )  IS "1=b,1.5=c"
+   HBTEST HDump( hb_Hash( "x", 1, "y", 2, "x", 3 ) )     IS '"x"=3,"y"=2'
+
+   /* insertion order (HB_HKEEPORDER is the default) */
+   HBTEST THOrder()                                      IS '"z"=4,"a"=2,5=3/"a"=2,5=3,"z"=5'
+   HBTEST THSorted()                                     IS '1=n1,1.5=n2,2=n3,d20200101=d,"a"=a,"b"=b'
+   HBTEST THOrderToggle()                                IS '.T./2=4,10=3,"a"=2,"b"=1/.F./2=4,10=3,"a"=2,"b"=1,"0"=5'
+   HBTEST THSort()                                       IS '1=3,"a"=2,"b"=1/1=3,"a"=2,"b"=1,"0"=4'
+
+   /* key equivalence */
+   HBTEST THEquiv()                                      IS "1=b/0=nz/d20200101=t,t20200101000001000=t1/4"
+   HBTEST THStrKeys()                                    IS '"a"=1,"A"=2,"a "=3,""=4,"'+ Chr( 0 ) + '"=5/5'
+   HBTEST THPtrKeys()                                    IS "3/4/2/NPDC"
+
+   /* positional access */
+   HBTEST THPos()                                        IS 'b/3/10/{b,2}/3/0/"a"=10,"c"=3'
+   HBTEST THPosErr( {| h | hb_HKeyAt( h, 4 ) } )         IS "BASE/1187"
+   HBTEST THPosErr( {| h | hb_HKeyAt( h, 0 ) } )         IS "BASE/1187"
+   HBTEST THPosErr( {| h | hb_HValueAt( h, 4 ) } )       IS "BASE/1187"
+   HBTEST THPosErr( {| h | hb_HPairAt( h, 9 ) } )        IS "BASE/1187"
+   HBTEST THPosErr( {| h | hb_HDelAt( h, -1 ) } )        IS "BASE/1187"
+
+   /* deletion */
+   HBTEST THDel()                                        IS '"b"=2,"c"=3,"d"=4/"b"=2,"c"=3/"c"=3//0/"x"=1'
+   HBTEST THDelMany( 10000 )                             IS "5000/OK/OK/10000/OK"
+
+   /* FOR EACH */
+   HBTEST THForEach()                                    IS "a1:1,b2:2,c3:3/c3,b2,a1/{2,4,6}"
+   HBTEST THForEachDel()                                 IS "1,3,5/2=2,4=4,6=6"
+   HBTEST THForEachNested()                              IS "1:2,2:4,3:6/{4,6,8}"
+   HBTEST THForEachAdd()                                 IS "100/100/OK"
+   HBTEST THForEachDelAt()                               IS "1,3,5/2=2,4=4,6=6"
+
+   /* scanning and searching */
+   HBTEST THScan()                                       IS "2/3/4/5/6/3/0/0/1/0/0"
+   HBTEST THHasKeySoft( .F. )                            IS ".F.2/.F.0/.F.3/.T.2"
+   HBTEST THHasKeySoft( .T. )                            IS ".F.3/.F.2/.F.0/.F.1/.T.3"
+   HBTEST THIn()                                         IS ".T./.T./.F./.T./.F."
+
+   /* case sensitivity and binary flags */
+   HBTEST THCase()                                       IS '.T./.F./.T./.T./"Abc"=2/.F./.F./2'
+   HBTEST THBinary()                                     IS ".T./.T./.F./.T./.F."
+   HBTEST THCaseDup()                                    IS '3/"Abc"=1,"aBC"=2,"ABC"=3/.T./.T./1,2,3'
+
+   /* autoadd and default values */
+   HBTEST THAutoAdd()                                    IS "2/BASE/1132/0/1/0/BASE/1133"
+   HBTEST THDefault()                                    IS "def/0/5/5/1/{}"
+   HBTEST THGetRef()                                     IS ".T./1/.F./NIL"
+   HBTEST THByRef()                                      IS "2/BASE/1132/1"
+   HBTEST THByRefAdd()                                   IS '5/102/"n"=1,"new"=5'
+   HBTEST THSelfDefault()                                IS "2/BASE/1132/0"
+
+   /* invalid keys */
+   HBTEST THBadKey( {| h, k | h[ k ] := 1 }, NIL )      IS "BASE/1069"
+   HBTEST THBadKey( {| h, k | h[ k ] := 1 }, .T. )      IS "BASE/1069"
+   HBTEST THBadKey( {| h, k | h[ k ] := 1 }, {} )       IS "BASE/1069"
+   HBTEST THBadKey( {| h | h[ "nokey" ] } )              IS "BASE/1132"
+   HBTEST THBadKey( {|| hb_Hash( 1 ) } )                 IS "BASE/1131"
+   HBTEST THBadKey( {|| hb_Hash( NIL, 1 ) } )            IS "BASE/1133"
+
+   /* whole hash operations */
+   HBTEST THKeysValues()                                 IS '{c,a,1}/{1,2,3}/{c,a,1}/{1,2,3}'
+   HBTEST THFillClear()                                  IS '"a"=0,"b"=0/0/"c"=1'
+   HBTEST THClone()                                      IS "1/2/.T./.F./.T."
+   HBTEST THCopy()                                       IS '"x"=0,"a"=1,"b"=2,"c"=3/"b"=2,"c"=3'
+   HBTEST THMerge( HB_HMERGE_UNION )                     IS '"a"=1,"b"=3,"c"=4'
+   HBTEST THMerge( HB_HMERGE_INTERSECT )                 IS '"b"=3'
+   HBTEST THMerge( HB_HMERGE_DIFFERENCE )                IS '"a"=1,"c"=4'
+   HBTEST THMerge( HB_HMERGE_REMOVE )                    IS '"a"=1'
+   HBTEST THMerge( {| k | k == "c" } )                   IS '"a"=1,"b"=2,"c"=4'
+   HBTEST THEval()                                       IS "6/5/a1b2c3"
+   HBTEST THAllocate()                                   IS '"a"=1,"b"=2/"a"=1,"b"=2,"c"=3'
+
+   /* serialization and JSON keep order and flags */
+   HBTEST THSerial()                                     IS "OK/OK/OK/OK/OK"
+   HBTEST THJson()                                       IS '{"b":1,"a":{"y":2,"x":3}}/"z"=3,"y"=2'
+
+   /* GC with cyclic references */
+   HBTEST THGC()                                         IS "OK"
+
+   /* random operations compared with a model kept in arrays */
+   HBTEST THRandom( 1, 4000 )                            IS "OK"
+   HBTEST THRandom( 2, 4000 )                            IS "OK"
+   HBTEST THRandom( 3, 4000 )                            IS "OK"
+
+   RETURN
+
+/* helpers */
+
+STATIC FUNCTION K2S( xKey )
+
+   SWITCH ValType( xKey )
+   CASE "C" ; RETURN '"' + xKey + '"'
+   CASE "N" ; RETURN hb_ntos( xKey )
+   CASE "D" ; RETURN "d" + DToS( xKey )
+   CASE "T" ; RETURN "t" + hb_TToS( xKey )
+   CASE "P" ; RETURN "P"
+   ENDSWITCH
+
+   RETURN "?" + ValType( xKey )
+
+STATIC FUNCTION V2S( xValue )
+
+   LOCAL cResult, x
+
+   SWITCH ValType( xValue )
+   CASE "C" ; RETURN xValue
+   CASE "N" ; RETURN hb_ntos( xValue )
+   CASE "L" ; RETURN iif( xValue, ".T.", ".F." )
+   CASE "D" ; RETURN DToS( xValue )
+   CASE "U" ; RETURN "NIL"
+   CASE "H" ; RETURN "H" + hb_ntos( Len( xValue ) )
+   CASE "A"
+      cResult := ""
+      FOR EACH x IN xValue
+         cResult += iif( x:__enumIsFirst(), "", "," ) + V2S( x )
+      NEXT
+      RETURN "{" + cResult + "}"
+   ENDSWITCH
+
+   RETURN "?" + ValType( xValue )
+
+/* dumps the hash using positional access */
+STATIC FUNCTION HDump( h )
+
+   LOCAL cResult := "", n
+
+   FOR n := 1 TO Len( h )
+      cResult += iif( n == 1, "", "," ) + ;
+                 K2S( hb_HKeyAt( h, n ) ) + "=" + V2S( hb_HValueAt( h, n ) )
+   NEXT
+
+   RETURN cResult
+
+STATIC FUNCTION ErrStr( oError )
+   RETURN oError:subSystem + "/" + hb_ntos( oError:subCode )
+
+/* tests */
+
+STATIC FUNCTION THOrder()
+
+   LOCAL h := { => }, cResult
+
+   h[ "z" ] := 1
+   h[ "a" ] := 2
+   h[ 5 ] := 3
+   h[ "z" ] := 4
+   cResult := HDump( h )
+   hb_HDel( h, "z" )
+   h[ "z" ] := 5
+
+   RETURN cResult + "/" + HDump( h )
+
+STATIC FUNCTION THSorted()
+
+   LOCAL h := { => }
+
+   hb_HKeepOrder( h, .F. )
+   h[ "b" ] := "b"
+   h[ 2 ] := "n3"
+   h[ "a" ] := "a"
+   h[ 0d20200101 ] := "d"
+   h[ 1.5 ] := "n2"
+   h[ 1 ] := "n1"
+
+   RETURN HDump( h )
+
+STATIC FUNCTION THOrderToggle()
+
+   LOCAL h := { "b" => 1, "a" => 2, 10 => 3, 2 => 4 }, cResult
+
+   cResult := V2S( hb_HKeepOrder( h, .F. ) ) + "/" + HDump( h )
+   cResult += "/" + V2S( hb_HKeepOrder( h, .T. ) )
+   h[ "0" ] := 5
+
+   RETURN cResult + "/" + HDump( h )
+
+STATIC FUNCTION THSort()
+
+   LOCAL h := { "b" => 1, "a" => 2, 1 => 3 }, cResult
+
+   cResult := HDump( hb_HSort( h ) )
+   h[ "0" ] := 4
+
+   RETURN cResult + "/" + HDump( h )
+
+STATIC FUNCTION THEquiv()
+
+   LOCAL h := { => }, cResult, nZero := 0.0
+
+   h[ 1 ] := "a"
+   h[ 1.0 ] := "b"
+   cResult := HDump( h )
+
+   h := { => }
+   nZero := -nZero
+   h[ 0 ] := "z"
+   h[ nZero ] := "nz"
+   cResult += "/" + HDump( h )
+
+   h := { => }
+   h[ 0d20200101 ] := "d"
+   h[ hb_SToT( "20200101000000" ) ] := "t"
+   h[ hb_SToT( "20200101000001" ) ] := "t1"
+   cResult += "/" + HDump( h )
+
+   h := { => }
+   h[ 1 ] := 1
+   h[ 2.5 ] := 2
+   h[ 10000000000 ] := 3        /* double in builds without 64-bit integers */
+   h[ -7 ] := 4
+   h[ 1.0 ] := 5
+   h[ -7.0 ] := 6
+   cResult += "/" + hb_ntos( Len( h ) )
+
+   RETURN cResult
+
+STATIC FUNCTION THStrKeys()
+
+   LOCAL h := { => }
+
+   h[ "a" ] := 1
+   h[ "A" ] := 2
+   h[ "a " ] := 3
+   h[ "" ] := 4
+   h[ Chr( 0 ) ] := 5
+   h[ "a" ] := 1
+
+   RETURN HDump( h ) + "/" + hb_ntos( Len( h ) )
+
+STATIC FUNCTION THPtrKeys()
+
+   LOCAL h := { => }, p1 := hb_mutexCreate(), p2 := hb_mutexCreate(), cResult, xKey
+
+   h[ p1 ] := 1
+   h[ p2 ] := 2
+   h[ "x" ] := 3
+   h[ p1 ] := 4
+   cResult := hb_ntos( Len( h ) ) + "/" + hb_ntos( h[ p1 ] ) + "/" + hb_ntos( h[ p2 ] )
+
+   h := { => }
+   hb_HKeepOrder( h, .F. )
+   h[ "s" ] := 1
+   h[ p1 ] := 2
+   h[ 0d20200101 ] := 3
+   h[ 5 ] := 4
+   cResult += "/"
+   FOR EACH xKey IN hb_HKeys( h )
+      cResult += ValType( xKey )
+   NEXT
+
+   RETURN cResult
+
+STATIC FUNCTION THPos()
+
+   LOCAL h := { "a" => 1, "b" => 2, "c" => 3 }, cResult
+
+   cResult := hb_HKeyAt( h, 2 ) + "/" + hb_ntos( hb_HValueAt( h, 3 ) )
+   hb_HValueAt( h, 1, 10 )
+   cResult += "/" + hb_ntos( h[ "a" ] )
+   cResult += "/" + V2S( hb_HPairAt( h, 2 ) )
+   cResult += "/" + hb_ntos( hb_HPos( h, "c" ) )
+   cResult += "/" + hb_ntos( hb_HPos( h, "x" ) )
+   hb_HDelAt( h, 2 )
+
+   RETURN cResult + "/" + HDump( h )
+
+STATIC FUNCTION THPosErr( bBlock )
+
+   LOCAL h := { "a" => 1, "b" => 2, "c" => 3 }, cResult, oError
+
+   BEGIN SEQUENCE WITH {| e | Break( e ) }
+      Eval( bBlock, h )
+      cResult := "no error"
+   RECOVER USING oError
+      cResult := ErrStr( oError )
+   END SEQUENCE
+
+   RETURN cResult
+
+STATIC FUNCTION THBadKey( bBlock, xKey )
+
+   LOCAL h := { => }, cResult, oError
+
+   BEGIN SEQUENCE WITH {| e | Break( e ) }
+      Eval( bBlock, h, xKey )
+      cResult := "no error"
+   RECOVER USING oError
+      cResult := ErrStr( oError )
+   END SEQUENCE
+
+   RETURN cResult
+
+STATIC FUNCTION THDel()
+
+   LOCAL h := { "a" => 1, "b" => 2, "c" => 3, "d" => 4 }, cResult
+
+   hb_HDel( h, "a" )
+   hb_HDel( h, "x" )
+   cResult := HDump( h )
+   hb_HDel( h, "d" )
+   cResult += "/" + HDump( h )
+   hb_HDel( h, "b" )
+   cResult += "/" + HDump( h )
+   hb_HDel( h, "c" )
+   cResult += "/" + HDump( h ) + "/" + hb_ntos( Len( h ) )
+   h[ "x" ] := 1
+
+   RETURN cResult + "/" + HDump( h )
+
+/* delete every other key, check order and lookups, then add them again */
+STATIC FUNCTION THDelMany( nCount )
+
+   LOCAL h := { => }, n, cResult, lOK
+
+   FOR n := 1 TO nCount
+      h[ "k" + hb_ntos( n ) ] := n
+   NEXT
+   FOR n := 2 TO nCount STEP 2
+      hb_HDel( h, "k" + hb_ntos( n ) )
+   NEXT
+   cResult := hb_ntos( Len( h ) )
+
+   lOK := .T.
+   FOR n := 1 TO Len( h )
+      IF !( hb_HKeyAt( h, n ) == "k" + hb_ntos( n * 2 - 1 ) ) .OR. ;
+         !( hb_HValueAt( h, n ) == n * 2 - 1 )
+         lOK := .F.
+      ENDIF
+   NEXT
+   cResult += "/" + iif( lOK, "OK", "order" )
+
+   lOK := .T.
+   FOR n := 1 TO nCount
+      IF !( hb_HHasKey( h, "k" + hb_ntos( n ) ) == ( n % 2 == 1 ) ) .OR. ;
+         ( n % 2 == 1 .AND. hb_HPos( h, "k" + hb_ntos( n ) ) != ( n + 1 ) / 2 )
+         lOK := .F.
+      ENDIF
+   NEXT
+   cResult += "/" + iif( lOK, "OK", "lookup" )
+
+   FOR n := 2 TO nCount STEP 2
+      h[ "k" + hb_ntos( n ) ] := n
+   NEXT
+   cResult += "/" + hb_ntos( Len( h ) )
+
+   lOK := .T.
+   FOR n := 1 TO Len( h )
+      IF n <= nCount / 2
+         lOK := lOK .AND. hb_HKeyAt( h, n ) == "k" + hb_ntos( n * 2 - 1 )
+      ELSE
+         lOK := lOK .AND. hb_HKeyAt( h, n ) == "k" + hb_ntos( Int( n - nCount / 2 ) * 2 )
+      ENDIF
+      lOK := lOK .AND. h[ hb_HKeyAt( h, n ) ] == Val( SubStr( hb_HKeyAt( h, n ), 2 ) )
+   NEXT
+
+   RETURN cResult + "/" + iif( lOK, "OK", "readd" )
+
+STATIC FUNCTION THForEach()
+
+   LOCAL h := { "a" => 1, "b" => 2, "c" => 3 }, v, cResult := ""
+
+   FOR EACH v IN h
+      cResult += iif( v:__enumIndex() == 1, "", "," ) + ;
+                 v:__enumKey() + hb_ntos( v ) + ":" + hb_ntos( v:__enumIndex() )
+   NEXT
+   cResult += "/"
+   FOR EACH v IN h DESCEND
+      cResult += iif( v:__enumIndex() == 3, "", "," ) + v:__enumKey() + hb_ntos( v )
+   NEXT
+   FOR EACH v IN h
+      v := v * 2
+   NEXT
+
+   RETURN cResult + "/" + V2S( hb_HValues( h ) )
+
+/* deleting the current key inside FOR EACH shifts the following pairs */
+STATIC FUNCTION THForEachDel()
+
+   LOCAL h := { 1 => 1, 2 => 2, 3 => 3, 4 => 4, 5 => 5, 6 => 6 }, v, cResult := ""
+
+   FOR EACH v IN h
+      cResult += iif( v:__enumIndex() == 1, "", "," ) + hb_ntos( v:__enumKey() )
+      IF v % 2 == 1
+         hb_HDel( h, v:__enumKey() )
+      ENDIF
+   NEXT
+
+   RETURN cResult + "/" + HDump( h )
+
+STATIC FUNCTION THForEachNested()
+
+   LOCAL h := { 1 => 0, 2 => 1, 3 => 2 }, v1, v2, cResult := ""
+
+   FOR EACH v1 IN h
+      FOR EACH v2 IN h
+         IF v2:__enumIndex() == v1:__enumIndex()
+            v2 := v2 + v1:__enumKey()
+         ENDIF
+      NEXT
+      cResult += iif( v1:__enumIndex() == 1, "", "," ) + ;
+                 hb_ntos( v1:__enumKey() ) + ":" + hb_ntos( v1 + 1 )
+   NEXT
+   FOR EACH v1 IN h DESCEND
+      v1 += 3
+   NEXT
+
+   RETURN cResult + "/" + V2S( hb_HValues( h ) )
+
+/* keys added inside FOR EACH are visited, also when the hash grows */
+STATIC FUNCTION THForEachAdd()
+
+   LOCAL h := { 1 => 1, 2 => 2, 3 => 3 }, v, nVisited := 0, lOK := .T.
+
+   FOR EACH v IN h
+      ++nVisited
+      IF Len( h ) < 100
+         h[ Len( h ) + 1 ] := Len( h ) + 1
+      ENDIF
+      IF !( v == v:__enumKey() .AND. v == v:__enumIndex() )
+         lOK := .F.
+      ENDIF
+   NEXT
+
+   RETURN hb_ntos( nVisited ) + "/" + hb_ntos( Len( h ) ) + "/" + iif( lOK, "OK", "bad" )
+
+STATIC FUNCTION THForEachDelAt()
+
+   LOCAL h := { 1 => 1, 2 => 2, 3 => 3, 4 => 4, 5 => 5, 6 => 6 }, v, cResult := ""
+
+   FOR EACH v IN h
+      cResult += iif( v:__enumIndex() == 1, "", "," ) + hb_ntos( v:__enumKey() )
+      IF v % 2 == 1
+         hb_HDelAt( h, v:__enumIndex() )
+      ENDIF
+   NEXT
+
+   RETURN cResult + "/" + HDump( h )
+
+STATIC FUNCTION THScan()
+
+   LOCAL h := { "a" => 1, "b" => "x", "c" => 2.5, "d" => .T., "e" => NIL, "f" => 0d20200101 }
+   LOCAL cResult
+
+   cResult := hb_ntos( hb_HScan( h, "x" ) )
+   cResult += "/" + hb_ntos( hb_HScan( h, 2.5 ) )
+   cResult += "/" + hb_ntos( hb_HScan( h, .T. ) )
+   cResult += "/" + hb_ntos( hb_HScan( h, NIL ) )
+   cResult += "/" + hb_ntos( hb_HScan( h, 0d20200101 ) )
+   cResult += "/" + hb_ntos( hb_HScan( h, {| k | k == "c" } ) )
+   cResult += "/" + hb_ntos( hb_HScan( h, 1, 2 ) )
+   cResult += "/" + hb_ntos( hb_HScan( h, "x", 1, 1 ) )
+   cResult += "/" + hb_ntos( hb_HScan( { 1 => "abc" }, "ab" ) )
+   cResult += "/" + hb_ntos( hb_HScan( { 1 => "abc" }, "ab",,, .T. ) )
+   cResult += "/" + hb_ntos( hb_HScan( h, "zz" ) )
+
+   RETURN cResult
+
+/* hb_HHasKey() with the 3rd parameter returns the position of the greatest
+   key smaller than the searched one when the key is not found (0 when there
+   is no smaller key). With HB_HKEEPORDER it is the position of that key in
+   the insertion order. */
+STATIC FUNCTION THHasKeySoft( lKeepOrder )
+
+   LOCAL h, nPos := -1, cResult
+
+   IF lKeepOrder
+      h := { 30 => 1, 10 => 2, 20 => 3 }
+      cResult := V2S( hb_HHasKey( h, 25, @nPos ) ) + hb_ntos( nPos )
+      cResult += "/" + V2S( hb_HHasKey( h, 15, @nPos ) ) + hb_ntos( nPos )
+      cResult += "/" + V2S( hb_HHasKey( h, 5, @nPos ) ) + hb_ntos( nPos )
+      cResult += "/" + V2S( hb_HHasKey( h, 35, @nPos ) ) + hb_ntos( nPos )
+      cResult += "/" + V2S( hb_HHasKey( h, 20, @nPos ) ) + hb_ntos( nPos )
+   ELSE
+      h := { => }
+      hb_HKeepOrder( h, .F. )
+      h[ 30 ] := 1
+      h[ 10 ] := 2
+      h[ 20 ] := 3
+      cResult := V2S( hb_HHasKey( h, 25, @nPos ) ) + hb_ntos( nPos )
+      cResult += "/" + V2S( hb_HHasKey( h, 5, @nPos ) ) + hb_ntos( nPos )
+      cResult += "/" + V2S( hb_HHasKey( h, 35, @nPos ) ) + hb_ntos( nPos )
+      cResult += "/" + V2S( hb_HHasKey( h, 20, @nPos ) ) + hb_ntos( nPos )
+   ENDIF
+
+   RETURN cResult
+
+STATIC FUNCTION THIn()
+
+   LOCAL h := { "a" => 1, "b" => 2, 1 => 3 }
+
+   RETURN V2S( "a" $ h ) + "/" + ;
+          V2S( 1.0 $ h ) + "/" + ;
+          V2S( "c" $ h ) + "/" + ;
+          V2S( { "a" => 1 } $ h ) + "/" + ;
+          V2S( { "a" => 2 } $ h )
+
+STATIC FUNCTION THCase()
+
+   LOCAL h := { "Abc" => 1 }, cResult
+
+   cResult := V2S( hb_HCaseMatch( h ) )
+   cResult += "/" + V2S( hb_HHasKey( h, "ABC" ) )
+   cResult += "/" + V2S( hb_HCaseMatch( h, .F. ) )
+   cResult += "/" + V2S( hb_HHasKey( h, "ABC" ) )
+   h[ "aBC" ] := 2
+   cResult += "/" + HDump( h )
+   cResult += "/" + V2S( hb_HBinary( h ) )
+   cResult += "/" + V2S( hb_HCaseMatch( h, .T. ) )
+   h[ "ABC" ] := 3
+
+   RETURN cResult + "/" + hb_ntos( Len( h ) )
+
+STATIC FUNCTION THBinary()
+
+   LOCAL h := { "b" => 1, "a" => 2, "B" => 3 }, cResult
+
+   cResult := V2S( hb_HBinary( h ) )
+   cResult += "/" + V2S( hb_HBinary( h, .F. ) )
+   cResult += "/" + V2S( hb_HBinary( h ) )
+   cResult += "/" + V2S( h[ "B" ] == 3 .AND. h[ "b" ] == 1 .AND. h[ "a" ] == 2 )
+
+   RETURN cResult + "/" + V2S( hb_HHasKey( h, "A" ) )
+
+/* keys which become equal after hb_HCaseMatch( h, .F. ) are kept */
+STATIC FUNCTION THCaseDup()
+
+   LOCAL h := { "Abc" => 1, "aBC" => 2, "ABC" => 3 }, cResult, cKey, cPos := ""
+
+   hb_HCaseMatch( h, .F. )
+   cResult := hb_ntos( Len( h ) ) + "/" + HDump( h )
+   cResult += "/" + V2S( hb_HHasKey( h, "abc" ) )
+   cResult += "/" + V2S( h[ "abc" ] >= 1 .AND. h[ "abc" ] <= 3 )
+   hb_HCaseMatch( h, .T. )
+   FOR EACH cKey IN { "Abc", "aBC", "ABC" }
+      cPos += iif( cKey:__enumIndex() == 1, "", "," ) + hb_ntos( hb_HPos( h, cKey ) )
+   NEXT
+
+   RETURN cResult + "/" + cPos
+
+STATIC FUNCTION THAutoAdd()
+
+   LOCAL h := { => }, cResult, oError
+
+   cResult := hb_ntos( hb_HAutoAdd( h ) )
+   BEGIN SEQUENCE WITH {| e | Break( e ) }
+      cResult += "/" + V2S( h[ "x" ] )
+   RECOVER USING oError
+      cResult += "/" + ErrStr( oError )
+   END SEQUENCE
+   hb_HAutoAdd( h, .T., 0 )
+   cResult += "/" + V2S( h[ "y" ] ) + "/" + hb_ntos( Len( h ) )
+   hb_HAutoAdd( h, HB_HAUTOADD_NEVER )
+   cResult += "/" + hb_ntos( hb_HAutoAdd( h ) )
+   BEGIN SEQUENCE WITH {| e | Break( e ) }
+      h[ "new" ] := 1
+      cResult += "/no error"
+   RECOVER USING oError
+      cResult += "/" + ErrStr( oError )
+   END SEQUENCE
+
+   RETURN cResult
+
+STATIC FUNCTION THDefault()
+
+   LOCAL h := { => }, h2 := { => }, cResult
+
+   cResult := hb_HGetDef( h, "zz", "def" )
+   cResult += "/" + hb_ntos( Len( h ) )
+   cResult += "/" + hb_ntos( hb_HSetDef( h, "k", 5 ) )
+   cResult += "/" + hb_ntos( hb_HSetDef( h, "k", 6 ) )
+
+   hb_HAutoAdd( h2, .T., {} )
+   AAdd( h2[ "a" ], 1 )
+   cResult += "/" + hb_ntos( Len( h2[ "a" ] ) )
+
+   RETURN cResult + "/" + V2S( h2[ "b" ] )
+
+STATIC FUNCTION THGetRef()
+
+   LOCAL h := { "a" => 1 }, x := 0, cResult
+
+   cResult := V2S( hb_HGetRef( h, "a", @x ) ) + "/" + V2S( x )
+   cResult += "/" + V2S( hb_HGetRef( h, "b", @x ) ) + "/" + V2S( x )
+
+   RETURN cResult
+
+STATIC PROCEDURE IncRef( x )
+   x++
+   RETURN
+
+STATIC FUNCTION THByRef()
+
+   LOCAL h := { "n" => 1 }, cResult, oError
+
+   IncRef( @h[ "n" ] )
+   cResult := hb_ntos( h[ "n" ] )
+   BEGIN SEQUENCE WITH {| e | Break( e ) }
+      IncRef( @h[ "new" ] )
+      cResult += "/no error"
+   RECOVER USING oError
+      cResult += "/" + ErrStr( oError )
+   END SEQUENCE
+
+   RETURN cResult + "/" + hb_ntos( Len( h ) )
+
+/* reference to a new key created by autoadd stays valid when the hash grows */
+STATIC PROCEDURE GrowAndSet( h, x )
+
+   LOCAL n
+
+   FOR n := 1 TO 100
+      h[ "g" + hb_ntos( n ) ] := n
+   NEXT
+   x := 5
+
+   RETURN
+
+STATIC FUNCTION THByRefAdd()
+
+   LOCAL h := { "n" => 1 }, cResult, n
+
+   hb_HAutoAdd( h, HB_HAUTOADD_ALWAYS )
+   GrowAndSet( h, @h[ "new" ] )
+   cResult := V2S( h[ "new" ] ) + "/" + hb_ntos( Len( h ) )
+   FOR n := 1 TO 100
+      hb_HDel( h, "g" + hb_ntos( n ) )
+   NEXT
+
+   RETURN cResult + "/" + HDump( h )
+
+/* hash cannot be its own default value */
+STATIC FUNCTION THSelfDefault()
+
+   LOCAL h := { => }, cResult, oError
+
+   hb_HAutoAdd( h, .T., h )
+   cResult := hb_ntos( hb_HAutoAdd( h ) )
+   BEGIN SEQUENCE WITH {| e | Break( e ) }
+      cResult += "/" + V2S( h[ "x" ] )
+   RECOVER USING oError
+      cResult += "/" + ErrStr( oError )
+   END SEQUENCE
+
+   RETURN cResult + "/" + hb_ntos( Len( h ) )
+
+STATIC FUNCTION THKeysValues()
+
+   LOCAL h := { "c" => 1, "a" => 2, 1 => 3 }
+
+   RETURN V2S( hb_HKeys( h ) ) + "/" + V2S( hb_HValues( h ) ) + "/" + ;
+          V2S( h:Keys ) + "/" + V2S( h:Values )
+
+STATIC FUNCTION THFillClear()
+
+   LOCAL h := { "a" => 1, "b" => 2 }, cResult
+
+   cResult := HDump( hb_HFill( h, 0 ) )
+   hb_HClear( h )
+   cResult += "/" + hb_ntos( Len( h ) )
+   h[ "c" ] := 1
+
+   RETURN cResult + "/" + HDump( h )
+
+STATIC FUNCTION THClone()
+
+   LOCAL h := { "a" => { 1 } }, c, cResult
+
+   h[ "self" ] := h
+   c := hb_HClone( h )
+   AAdd( c[ "a" ], 2 )
+   cResult := hb_ntos( Len( h[ "a" ] ) ) + "/" + hb_ntos( Len( c[ "a" ] ) )
+   cResult += "/" + V2S( c[ "self" ] == c )
+   cResult += "/" + V2S( c[ "self" ] == h )
+   cResult += "/" + V2S( h[ "self" ] == h )
+
+   RETURN cResult
+
+STATIC FUNCTION THCopy()
+
+   LOCAL hSrc := { "a" => 1, "b" => 2, "c" => 3 }, hDst := { "x" => 0 }, cResult
+
+   cResult := HDump( hb_HCopy( hSrc, hDst ) )
+   hDst := { => }
+   hb_HCopy( hSrc, hDst, 2, 2 )
+
+   RETURN cResult + "/" + HDump( hDst )
+
+STATIC FUNCTION THMerge( xAction )
+
+   LOCAL hDst := { "a" => 1, "b" => 2 }
+
+   RETURN HDump( hb_HMerge( hDst, { "b" => 3, "c" => 4 }, xAction ) )
+
+STATIC FUNCTION THEval()
+
+   LOCAL h := { "a" => 1, "b" => 2, "c" => 3 }, nSum := 0, nSum2 := 0, cResult := ""
+
+   hb_HEval( h, {| k, v | HB_SYMBOL_UNUSED( k ), nSum += v } )
+   hb_HEval( h, {| k, v | HB_SYMBOL_UNUSED( k ), nSum2 += v }, 2, 2 )
+   hb_HEval( h, {| k, v, n | cResult += k + hb_ntos( v ) + iif( n > 0, "", "?" ) } )
+
+   RETURN hb_ntos( nSum ) + "/" + hb_ntos( nSum2 ) + "/" + cResult
+
+STATIC FUNCTION THAllocate()
+
+   LOCAL h := { "a" => 1, "b" => 2 }, cResult
+
+   hb_HAllocate( h, 1000 )
+   cResult := HDump( h )
+   h[ "c" ] := 3
+   hb_HAllocate( h, 0 )
+
+   RETURN cResult + "/" + HDump( h )
+
+STATIC FUNCTION THSerial()
+
+   LOCAL h, h2, n, cResult
+
+   h := { "b" => 1, 2 => "x", 0d20200101 => { 1, 2 }, "a" => { "n" => 1 } }
+   h2 := hb_Deserialize( hb_Serialize( h ) )
+   cResult := iif( HDump( h2 ) == HDump( h ) .AND. ;
+                   hb_HKeepOrder( h2 ) .AND. hb_HBinary( h2 ), "OK", "plain" )
+
+   h := { "Abc" => 1 }
+   hb_HCaseMatch( h, .F. )
+   h2 := hb_Deserialize( hb_Serialize( h ) )
+   cResult += "/" + iif( hb_HHasKey( h2, "ABC" ) .AND. ! hb_HCaseMatch( h2 ), "OK", "case" )
+
+   h := { => }
+   hb_HKeepOrder( h, .F. )
+   h[ "b" ] := 1
+   h[ "a" ] := 2
+   h2 := hb_Deserialize( hb_Serialize( h ) )
+   h2[ "0" ] := 3
+   cResult += "/" + iif( HDump( h2 ) == '"0"=3,"a"=2,"b"=1', "OK", "sorted" )
+
+   h := { => }
+   hb_HAutoAdd( h, .T., "def" )
+   h2 := hb_Deserialize( hb_Serialize( h ) )
+   cResult += "/" + iif( h2[ "zz" ] == "def" .AND. Len( h2 ) == 1, "OK", "autoadd" )
+
+   h := { => }
+   FOR n := 1000 TO 1 STEP -1
+      h[ "k" + hb_ntos( Int( n * 7919 % 1009 ) ) ] := n
+   NEXT
+   h2 := hb_Deserialize( hb_Serialize( h ) )
+   cResult += "/" + iif( HDump( h2 ) == HDump( h ) .AND. ;
+                         h2[ "k" + hb_ntos( Int( 500 * 7919 % 1009 ) ) ] == 500, "OK", "big" )
+
+   RETURN cResult
+
+STATIC FUNCTION THJson()
+   RETURN hb_jsonEncode( { "b" => 1, "a" => { "y" => 2, "x" => 3 } } ) + "/" + ;
+          HDump( hb_jsonDecode( '{"z":1,"y":2,"z":3}' ) )
+
+STATIC FUNCTION THGC()
+
+   LOCAL h := { => }, a, n
+
+   FOR n := 1 TO 1000
+      a := { h, n }
+      h[ n ] := a
+      h[ "s" + hb_ntos( n ) ] := { "x" => a }
+   NEXT
+   FOR n := 1 TO 1000 STEP 3
+      hb_HDel( h, n )
+   NEXT
+   a := NIL
+   hb_gcAll( .T. )
+   FOR n := 1 TO 1000
+      IF hb_HHasKey( h, n ) != ( ( n - 1 ) % 3 != 0 ) .OR. ;
+         !( h[ "s" + hb_ntos( n ) ][ "x" ][ 2 ] == n ) .OR. ;
+         !( h[ "s" + hb_ntos( n ) ][ "x" ][ 1 ] == h )
+         RETURN "bad " + hb_ntos( n )
+      ENDIF
+   NEXT
+
+   RETURN "OK"
+
+/* random operations on a hash compared with a model which keeps
+   keys and values in two arrays in the expected iteration order:
+      1 - default hash (binary, keeps insertion order), numeric (integer and
+          double), date and string keys
+      2 - sorted hash (hb_HKeepOrder( h, .F. ))
+      3 - case insensitive hash keeping insertion order
+ */
+STATIC FUNCTION THRandom( nMode, nOps )
+
+   LOCAL h := { => }, aKeys := {}, aVals := {}
+   LOCAL nSeed := 12345 * nMode, nOp, xKey, nPos, nCheck, xVal, v
+
+   IF nMode == 2
+      hb_HKeepOrder( h, .F. )
+   ELSEIF nMode == 3
+      hb_HCaseMatch( h, .F. )
+   ENDIF
+
+   FOR nOp := 1 TO nOps
+      nSeed := RndNext( nSeed )
+      xKey := RndKey( nMode, nSeed )
+      nPos := ModelFind( nMode, aKeys, xKey )
+      nSeed := RndNext( nSeed )
+      SWITCH Int( Int( nSeed / 65536 ) % 10 )
+      CASE 0
+      CASE 1
+      CASE 2
+      CASE 3
+         /* assign */
+         xVal := iif( nOp % 7 == 0, { nOp }, nOp )
+         h[ xKey ] := xVal
+         IF nPos == 0
+            IF nMode == 2
+               nPos := ModelSortPos( aKeys, xKey )
+               hb_AIns( aKeys, nPos, xKey, .T. )
+               hb_AIns( aVals, nPos, xVal, .T. )
+            ELSE
+               AAdd( aKeys, xKey )
+               AAdd( aVals, xVal )
+            ENDIF
+         ELSE
+            aVals[ nPos ] := xVal
+         ENDIF
+         EXIT
+      CASE 4
+      CASE 5
+         /* delete by key */
+         hb_HDel( h, xKey )
+         IF nPos != 0
+            hb_ADel( aKeys, nPos, .T. )
+            hb_ADel( aVals, nPos, .T. )
+         ENDIF
+         EXIT
+      CASE 6
+         /* delete by position */
+         IF Len( aKeys ) > 0
+            nPos := Int( Int( nSeed / 16 ) % Len( aKeys ) ) + 1
+            hb_HDelAt( h, nPos )
+            hb_ADel( aKeys, nPos, .T. )
+            hb_ADel( aVals, nPos, .T. )
+         ENDIF
+         EXIT
+      CASE 7
+         /* lookup */
+         IF hb_HHasKey( h, xKey ) != ( nPos != 0 ) .OR. hb_HPos( h, xKey ) != nPos
+            RETURN "find " + hb_ntos( nOp )
+         ENDIF
+         IF nPos != 0 .AND. ! ValEq( hb_HGetDef( h, xKey ), aVals[ nPos ] )
+            RETURN "value " + hb_ntos( nOp )
+         ENDIF
+         EXIT
+      CASE 8
+         /* positional access */
+         IF Len( aKeys ) > 0
+            nPos := Int( Int( nSeed / 16 ) % Len( aKeys ) ) + 1
+            IF ! KeyEq( hb_HKeyAt( h, nPos ), aKeys[ nPos ] ) .OR. ;
+               ! ValEq( hb_HValueAt( h, nPos ), aVals[ nPos ] )
+               RETURN "pos " + hb_ntos( nOp )
+            ENDIF
+         ENDIF
+         EXIT
+      OTHERWISE
+         /* sometimes clear everything */
+         IF Int( nSeed / 16 ) % 97 == 0
+            hb_HClear( h )
+            aKeys := {}
+            aVals := {}
+         ENDIF
+      ENDSWITCH
+
+      IF nOp % 500 == 0
+         hb_gcAll()
+      ENDIF
+
+      IF nOp % 100 == 0 .OR. nOp == nOps
+         IF Len( h ) != Len( aKeys )
+            RETURN "len " + hb_ntos( nOp )
+         ENDIF
+         FOR nCheck := 1 TO Len( aKeys )
+            IF ! KeyEq( hb_HKeyAt( h, nCheck ), aKeys[ nCheck ] ) .OR. ;
+               ! ValEq( hb_HValueAt( h, nCheck ), aVals[ nCheck ] )
+               RETURN "order " + hb_ntos( nOp )
+            ENDIF
+         NEXT
+         FOR EACH v IN h
+            IF ! KeyEq( v:__enumKey(), aKeys[ v:__enumIndex() ] ) .OR. ;
+               ! ValEq( v, aVals[ v:__enumIndex() ] )
+               RETURN "foreach " + hb_ntos( nOp )
+            ENDIF
+         NEXT
+         FOR nCheck := 1 TO Len( aKeys )
+            IF hb_HPos( h, aKeys[ nCheck ] ) != nCheck
+               RETURN "hpos " + hb_ntos( nOp )
+            ENDIF
+         NEXT
+      ENDIF
+   NEXT
+
+   RETURN "OK"
+
+/* LCG which is exact also in builds without 64-bit integers */
+STATIC FUNCTION RndNext( nSeed )
+   RETURN Int( ( nSeed * 69069 + 1 ) % 4294967296 )
+
+STATIC FUNCTION RndKey( nMode, nSeed )
+
+   LOCAL n := Int( Int( nSeed / 256 ) % 300 ), cKey, i
+
+   SWITCH nMode
+   CASE 1
+      IF n % 3 == 0
+         RETURN "k" + StrZero( n, 4 )
+      ELSEIF n % 5 == 1
+         RETURN 0d20200101 + n
+      ELSEIF Int( nSeed / 8 ) % 2 == 1
+         RETURN n * 1.0                 /* the same key as integer n */
+      ENDIF
+      RETURN n
+   CASE 2
+      IF n % 2 == 0
+         RETURN n - 150
+      ENDIF
+      RETURN "k" + StrZero( n, 4 )
+   ENDSWITCH
+
+   /* mixed case keys */
+   cKey := "k" + StrZero( n, 4 )
+   FOR i := 1 TO Len( cKey )
+      IF Int( nSeed / ( 2 ^ ( i + 2 ) ) ) % 2 == 1
+         cKey := Stuff( cKey, i, 1, Upper( SubStr( cKey, i, 1 ) ) )
+      ENDIF
+   NEXT
+
+   RETURN cKey
+
+STATIC FUNCTION KeyEq( xKey1, xKey2 )
+   RETURN ValType( xKey1 ) == ValType( xKey2 ) .AND. ;
+          iif( HB_ISNUMERIC( xKey1 ), ;
+               xKey1 == xKey2 .AND. hb_ntos( xKey1 ) == hb_ntos( xKey2 ), ;
+               xKey1 == xKey2 )
+
+STATIC FUNCTION ValEq( xVal1, xVal2 )
+
+   IF HB_ISARRAY( xVal1 ) .AND. HB_ISARRAY( xVal2 )
+      RETURN Len( xVal1 ) == 1 .AND. Len( xVal2 ) == 1 .AND. xVal1[ 1 ] == xVal2[ 1 ]
+   ENDIF
+
+   RETURN ValType( xVal1 ) == ValType( xVal2 ) .AND. xVal1 == xVal2
+
+STATIC FUNCTION ModelFind( nMode, aKeys, xKey )
+
+   IF nMode == 3
+      RETURN AScan( aKeys, {| x | Upper( x ) == Upper( xKey ) } )
+   ENDIF
+
+   RETURN AScan( aKeys, {| x | ValType( x ) == ValType( xKey ) .AND. x == xKey } )
+
+/* numbers before strings, the strings in tests have the same length */
+STATIC FUNCTION ModelSortPos( aKeys, xKey )
+
+   LOCAL nPos := 1
+
+   DO WHILE nPos <= Len( aKeys ) .AND. ModelLess( aKeys[ nPos ], xKey )
+      ++nPos
+   ENDDO
+
+   RETURN nPos
+
+STATIC FUNCTION ModelLess( x1, x2 )
+
+   IF ValType( x1 ) == ValType( x2 )
+      RETURN x1 < x2
+   ENDIF
+
+   RETURN HB_ISNUMERIC( x1 )

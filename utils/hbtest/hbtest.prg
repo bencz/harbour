@@ -164,6 +164,7 @@ PROCEDURE Main( cPar1, cPar2, cPar3 )
 #ifdef __HARBOUR__
    Main_OPOVERL()
    Main_CLASS()
+   Main_HASH()
    Main_MT()
 #endif
    Main_LAST()

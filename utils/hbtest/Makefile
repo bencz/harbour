@@ -14,6 +14,7 @@ PRG_SOURCES := \
    rt_stra.prg \
    rt_trans.prg \
    rt_class.prg \
+   rt_hash.prg \
 
 C_SOURCES := \
    rt_miscc.c \

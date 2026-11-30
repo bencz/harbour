@@ -7,6 +7,29 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-11-30 10:25 UTC-0300 Alexandre Bencz
+  + utils/hbtest/rt_hash.prg
+  * utils/hbtest/hbtest.hbp
+  * utils/hbtest/hbtest.prg
+  * utils/hbtest/Makefile
+    + added regression tests for hash items (Harbour only, like rt_class
+      and rt_mt). They cover iteration order with and without
+      hb_HKeepOrder(), key equivalence (1 == 1.0, -0.0 == 0, date and
+      timestamp with zero time), string and pointer keys, positional
+      access and its bound errors, deletion, keys added and deleted inside
+      FOR EACH, hb_HScan(), the position returned by hb_HHasKey() for
+      missing keys, hb_HCaseMatch() (also with keys which become equal),
+      hb_HBinary(), autoadd and default values, keys passed by reference
+      (also new keys created by autoadd while the hash grows), invalid keys,
+      hb_HKeys(), hb_HValues(), hb_HFill(), hb_HClear(), hb_HClone() with
+      cyclic references, hb_HCopy(), hb_HMerge(), hb_HEval(), hb_HSort(),
+      hb_HAllocate(), serialization and JSON round-trips and GC.
+      There is also a test which runs random operations on hashes in three
+      modes (default, sorted and case insensitive) and compares them with
+      a model kept in arrays.
+      They document the current behaviour before the planned rewrite of
+      the hash item implementation.
+
 2026-11-26 21:21 UTC+0200 Aleksander Czajczynski (hb fki.pl)
    * utils/hbtest/rt_array.prg
    * utils/hbtest/rt_hvma.prg
