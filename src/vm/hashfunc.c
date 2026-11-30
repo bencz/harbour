@@ -432,6 +432,10 @@ HB_FUNC( HB_HMERGE )
                PHB_ITEM pValue = hb_hashGetValueAt( pSource, nPos );
                if( pKey && pValue )
                {
+                  /* the codeblock can change or delete pairs of source
+                     hash, so the pair given to it is copied first */
+                  pKey = hb_itemNew( pKey );
+                  pValue = hb_itemNew( pValue );
                   hb_vmPushEvalSym();
                   hb_vmPush( pAction );
                   hb_vmPush( pKey );
@@ -443,6 +447,8 @@ HB_FUNC( HB_HMERGE )
                      if( HB_IS_LOGICAL( pReturn ) && hb_itemGetL( pReturn ) )
                         hb_hashAdd( pDest, pKey, pValue );
                   }
+                  hb_itemRelease( pKey );
+                  hb_itemRelease( pValue );
                }
                else
                   break;

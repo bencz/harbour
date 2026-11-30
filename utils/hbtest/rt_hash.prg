@@ -148,6 +148,37 @@ PROCEDURE Main_HASH()
    /* GC with cyclic references */
    HBTEST THGC()                                         IS "OK"
 
+   /* nested hashes and arrays, shared and cyclic parts */
+   HBTEST THNested()                                     IS "JOAO/A/123/2/5/y/3/133/3/6/200/S/9/3/deep/total 54"
+   HBTEST THNestedArray()                                IS "2/26/1/x"
+   HBTEST THShared()                                     IS "MARIA/MARIA/A/0/ANA/B/5"
+   HBTEST THCloneCycles()                                IS ".F./.T./.T./.T./.F./.T./.F."
+   HBTEST THAClone()                                     IS ".T./.F./.T./.T."
+   HBTEST THDeep( 500 )                                  IS "clone 500/copia/fundo/serial 500/json 500/free"
+   HBTEST THWide( 2000 )                                 IS "2668667000/4/.T./.F."
+   HBTEST THGCMixed( 20000 )                             IS "13334/OK"
+   HBTEST THCompound()                                   IS "BASE/1132/1/2/3/12/BASE/1132"
+   HBTEST THBadLiteral()                                 IS "BASE/1133/3"
+   HBTEST THStatic()                                     IS "1/2/1/2"
+
+   /* sizes around internal limits: linear scan, index widths */
+   HBTEST THSizes( .T. )                                 IS ""
+   HBTEST THSizes( .F. )                                 IS ""
+   HBTEST THBigSizes()                                   IS "OK/OK/35000/OK"
+   HBTEST THFrontDelete( 3000 )                          IS "OK"
+
+   /* codeblocks which change the hash they walk */
+   HBTEST THMergeBlock()                                 IS '"a"=1,"b"=2,"c"=3/"a"=1,"c"=3/"a"=1/"a"=1:101'
+   HBTEST THEvalChange()                                 IS "abd/3/0/0"
+
+   /* keys of all types used with hashes of different kinds */
+   HBTEST THKeyMatrix( 1 ) IS ;
+      "1,.T.,1,1 E1132,.F.,0,d 3,.T.,3,3 E1132,.F.,0,d E1132,.F.,0,d 2,.T.,2,2 4,.T.,4,4 4,.T.,4,4 7,.T.,7,7 7,.T.,7,7 5,.T.,5,5 E1132,.F.,0,d E1132,.F.,0,d 6,.T.,6,6 E1132,.F.,0,d E1068,E1123,E1123,E1123 E1068,E1123,E1123,E1123 E1068,E1123,E1123,E1123"
+   HBTEST THKeyMatrix( 2 ) IS ;
+      "1,.T.,1,1 1,.T.,1,1 3,.T.,3,3 E1132,.F.,0,d E1132,.F.,0,d 2,.T.,2,2 4,.T.,4,4 4,.T.,4,4 7,.T.,7,7 7,.T.,7,7 5,.T.,5,5 E1132,.F.,0,d E1132,.F.,0,d 6,.T.,6,6 E1132,.F.,0,d E1068,E1123,E1123,E1123 E1068,E1123,E1123,E1123 E1068,E1123,E1123,E1123"
+   HBTEST THKeyMatrix( 3 ) IS ;
+      "E1132,.F.,0,d E1132,.F.,0,d E1132,.F.,0,d E1132,.F.,0,d E1132,.F.,0,d E1132,.F.,0,d E1132,.F.,0,d E1132,.F.,0,d E1132,.F.,0,d E1132,.F.,0,d E1132,.F.,0,d E1132,.F.,0,d E1132,.F.,0,d E1132,.F.,0,d E1132,.F.,0,d E1068,E1123,E1123,E1123 E1068,E1123,E1123,E1123 E1068,E1123,E1123,E1123"
+
    /* random operations compared with a model kept in arrays */
    HBTEST THRandom( 1, 4000 )                            IS "OK"
    HBTEST THRandom( 2, 4000 )                            IS "OK"
@@ -1099,3 +1130,504 @@ STATIC FUNCTION ModelLess( x1, x2 )
    ENDIF
 
    RETURN HB_ISNUMERIC( x1 )
+
+/* --- nested structures --- */
+
+STATIC FUNCTION THNested()
+
+   LOCAL h, g, n := 0, c
+
+   h := { "cliente" => { "nome" => "JOAO", "end" => { "rua" => "A", "num" => 123 } }, ;
+          "itens" => { { "cod" => 1, "qtd" => 2 }, { "cod" => 7, "qtd" => 5, "tags" => { "x", "y" } } }, ;
+          "matriz" => { { 1, 2 }, { 3, 4 } } }
+   c := h[ "cliente" ][ "nome" ] + "/" + h[ "cliente" ][ "end" ][ "rua" ] + "/" + ;
+        hb_ntos( h[ "cliente" ][ "end" ][ "num" ] ) + "/" + hb_ntos( Len( h[ "itens" ] ) ) + "/" + ;
+        hb_ntos( h[ "itens" ][ 2 ][ "qtd" ] ) + "/" + h[ "itens" ][ 2 ][ "tags" ][ 2 ] + "/" + ;
+        hb_ntos( h[ "matriz" ][ 2 ][ 1 ] )
+   h[ "cliente" ][ "end" ][ "num" ] += 10
+   h[ "itens" ][ 1 ][ "qtd" ]++
+   ++h[ "itens" ][ 2 ][ "qtd" ]
+   h[ "matriz" ][ 1 ][ 2 ] *= 100
+   h[ "cliente" ][ "end" ][ "cep" ] := { "zona" => "S", "digitos" => { 0, 6, 0 } }
+   h[ "cliente" ][ "end" ][ "cep" ][ "digitos" ][ 3 ] := 9
+   AAdd( h[ "itens" ], { "cod" => 9, "qtd" => 1, "sub" => { "a" => { "b" => { "c" => "deep" } } } } )
+   c += "/" + hb_ntos( h[ "cliente" ][ "end" ][ "num" ] ) + "/" + hb_ntos( h[ "itens" ][ 1 ][ "qtd" ] ) + ;
+        "/" + hb_ntos( h[ "itens" ][ 2 ][ "qtd" ] ) + "/" + hb_ntos( h[ "matriz" ][ 1 ][ 2 ] ) + ;
+        "/" + h[ "cliente" ][ "end" ][ "cep" ][ "zona" ] + ;
+        "/" + hb_ntos( h[ "cliente" ][ "end" ][ "cep" ][ "digitos" ][ 3 ] ) + ;
+        "/" + hb_ntos( Len( h[ "itens" ] ) ) + "/" + h[ "itens" ][ 3 ][ "sub" ][ "a" ][ "b" ][ "c" ]
+   FOR EACH g IN h[ "itens" ]
+      n += g[ "qtd" ] * g[ "cod" ]
+   NEXT
+
+   RETURN c + "/total " + hb_ntos( n )
+
+STATIC FUNCTION THNestedArray()
+
+   LOCAL a := { { => }, { "k" => {} } }
+
+   a[ 1 ][ "novo" ] := { 1, { "dois" => 2 } }
+   AAdd( a[ 2 ][ "k" ], { "z" => 26 } )
+   a[ 2 ][ "k" ][ 1 ][ "w" ] := { "x" }
+
+   RETURN hb_ntos( a[ 1 ][ "novo" ][ 2 ][ "dois" ] ) + "/" + hb_ntos( a[ 2 ][ "k" ][ 1 ][ "z" ] ) + "/" + ;
+          hb_ntos( Len( a[ 2 ][ "k" ] ) ) + "/" + a[ 2 ][ "k" ][ 1 ][ "w" ][ 1 ]
+
+/* hashes are shared by reference, hb_HClone() copies all levels */
+STATIC FUNCTION THShared()
+
+   LOCAL h := { "cliente" => { "nome" => "JOAO", "end" => { "rua" => "A", "cep" => { 0, 6 } } } }
+   LOCAL g, c
+
+   g := h[ "cliente" ]
+   g[ "nome" ] := "MARIA"
+   c := h[ "cliente" ][ "nome" ]
+   g := hb_HClone( h[ "cliente" ] )
+   g[ "nome" ] := "ANA"
+   g[ "end" ][ "rua" ] := "B"
+   g[ "end" ][ "cep" ][ 1 ] := 5
+
+   RETURN c + "/" + h[ "cliente" ][ "nome" ] + "/" + h[ "cliente" ][ "end" ][ "rua" ] + "/" + ;
+          hb_ntos( h[ "cliente" ][ "end" ][ "cep" ][ 1 ] ) + "/" + ;
+          g[ "nome" ] + "/" + g[ "end" ][ "rua" ] + "/" + hb_ntos( g[ "end" ][ "cep" ][ 1 ] )
+
+/* shared and cyclic parts stay shared and cyclic in the copy */
+STATIC FUNCTION THCloneCycles()
+
+   LOCAL g := { "self" => NIL, "lista" => { NIL, NIL }, "a" => { 1 } }, e
+
+   g[ "self" ] := g
+   g[ "lista" ][ 1 ] := g
+   g[ "lista" ][ 2 ] := g[ "lista" ]
+   g[ "b" ] := g[ "a" ]
+   e := hb_HClone( g )
+
+   RETURN V2S( e == g ) + "/" + V2S( e[ "self" ] == e ) + "/" + V2S( e[ "lista" ][ 1 ] == e ) + "/" + ;
+          V2S( e[ "lista" ][ 2 ] == e[ "lista" ] ) + "/" + V2S( e[ "lista" ] == g[ "lista" ] ) + "/" + ;
+          V2S( e[ "a" ] == e[ "b" ] ) + "/" + V2S( e[ "a" ] == g[ "a" ] )
+
+/* AClone() copies hashes inside arrays */
+STATIC FUNCTION THAClone()
+
+   LOCAL g := { "self" => NIL, "lista" => { 1 } }, a
+
+   g[ "self" ] := g
+   a := AClone( { g, g, { g[ "lista" ] } } )
+
+   RETURN V2S( a[ 1 ] == a[ 2 ] ) + "/" + V2S( a[ 1 ] == g ) + "/" + ;
+          V2S( a[ 1 ][ "self" ] == a[ 1 ] ) + "/" + V2S( a[ 3 ][ 1 ] == a[ 1 ][ "lista" ] )
+
+/* deep chain of hashes and arrays: copies, serialization, JSON, release */
+STATIC FUNCTION THDeep( nDepth )
+
+   LOCAL h := { => }, g, c
+
+   DeepFill( h, nDepth )
+   g := hb_HClone( h )
+   c := "clone " + hb_ntos( DeepWalk( g ) )
+   DeepBottom( g )[ "fim" ] := "copia"
+   c += "/" + DeepBottom( g )[ "fim" ] + "/" + DeepBottom( h )[ "fim" ]
+   c += "/serial " + hb_ntos( DeepWalk( hb_Deserialize( hb_Serialize( h ) ) ) )
+   c += "/json " + hb_ntos( DeepWalk( hb_jsonDecode( hb_jsonEncode( h ) ) ) )
+   DeepFree( nDepth )
+   hb_gcAll( .T. )
+
+   RETURN c + "/free"
+
+/* the chain is released when the function returns */
+STATIC PROCEDURE DeepFree( nDepth )
+
+   LOCAL h := { => }
+
+   DeepFill( h, nDepth )
+   DeepFill( h[ "n" ][ 1 ], nDepth )
+
+   RETURN
+
+STATIC PROCEDURE DeepFill( node, nDepth )
+
+   LOCAL i
+
+   FOR i := 1 TO nDepth
+      node[ "n" ] := iif( i % 2 == 0, { => }, { NIL } )
+      node := node[ "n" ]
+      IF HB_ISARRAY( node )
+         node[ 1 ] := { => }
+         node := node[ 1 ]
+      ENDIF
+   NEXT
+   node[ "fim" ] := "fundo"
+
+   RETURN
+
+STATIC FUNCTION DeepBottom( node )
+
+   DO WHILE !( "fim" $ node )
+      node := node[ "n" ]
+      IF HB_ISARRAY( node )
+         node := node[ 1 ]
+      ENDIF
+   ENDDO
+
+   RETURN node
+
+STATIC FUNCTION DeepWalk( node )
+
+   LOCAL n := 0
+
+   DO WHILE HB_ISHASH( node ) .AND. !( "fim" $ node )
+      node := node[ "n" ]
+      IF HB_ISARRAY( node )
+         node := node[ 1 ]
+      ENDIF
+      n++
+   ENDDO
+
+   RETURN iif( HB_ISHASH( node ) .AND. node[ "fim" ] == "fundo", n, -n )
+
+/* many hashes in an array, the last one refers to the array */
+STATIC FUNCTION THWide( nCount )
+
+   LOCAL a := Array( nCount ), g, v, i, s := 0
+
+   FOR i := 1 TO nCount
+      a[ i ] := { "i" => i, "v" => { i, { "q" => i * i } } }
+   NEXT
+   a[ nCount ][ "eu" ] := a
+   g := AClone( a )
+   FOR EACH v IN g
+      s += v[ "v" ][ 2 ][ "q" ]
+      v[ "v" ][ 2 ][ "q" ] := 0
+   NEXT
+
+   RETURN hb_ntos( s ) + "/" + hb_ntos( a[ 2 ][ "v" ][ 2 ][ "q" ] ) + "/" + ;
+          V2S( g[ nCount ][ "eu" ] == g ) + "/" + V2S( g[ nCount ][ "eu" ] == a )
+
+/* GC working while hashes keep values of all types */
+STATIC FUNCTION THGCMixed( nCount )
+
+   LOCAL h := { => }, i, v, nLen := 0, cResult := "OK"
+
+   FOR i := 1 TO nCount
+      h[ "k" + hb_ntos( i ) ] := { "s" => Replicate( Chr( 65 + i % 26 ), i % 50 ), ;
+         "a" => { i, Str( i ) }, "b" => {| x | x + i }, "d" => 0d20240101 + i % 365, ;
+         "h" => { i => { "x" => i } } }
+      IF i % 3 == 0
+         hb_HDel( h, "k" + hb_ntos( i - 1 ) )
+      ENDIF
+      IF i % 5000 == 0
+         hb_gcAll( .T. )
+      ENDIF
+   NEXT
+   hb_gcAll( .T. )
+   FOR EACH v IN h
+      nLen++
+      i := v[ "a" ][ 1 ]
+      IF !( v:__enumKey() == "k" + hb_ntos( i ) ) .OR. Val( v[ "a" ][ 2 ] ) != i .OR. ;
+         Eval( v[ "b" ], 1 ) != i + 1 .OR. Len( v[ "s" ] ) != i % 50 .OR. ;
+         v[ "d" ] != 0d20240101 + i % 365 .OR. v[ "h" ][ i ][ "x" ] != i
+         cResult := "bad " + v:__enumKey()
+         EXIT
+      ENDIF
+   NEXT
+
+   RETURN hb_ntos( nLen ) + "/" + cResult
+
+/* compound assignments to hash items */
+STATIC FUNCTION THCompound()
+
+   LOCAL h := { "n" => 1 }, cResult, oError
+
+   BEGIN SEQUENCE WITH {| e | Break( e ) }
+      h[ "new" ] += 1
+      cResult := "no error"
+   RECOVER USING oError
+      cResult := ErrStr( oError )
+   END SEQUENCE
+   cResult += "/" + hb_ntos( Len( h ) )
+   h[ "n" ]++
+   cResult += "/" + hb_ntos( h[ "n" ] )
+   h[ "n" ] += 1
+   cResult += "/" + hb_ntos( h[ "n" ] )
+   h[ "n" ] *= 4
+   cResult += "/" + hb_ntos( h[ "n" ] )
+   hb_HAutoAdd( h, HB_HAUTOADD_ASSIGN )
+   BEGIN SEQUENCE WITH {| e | Break( e ) }
+      h[ "x" ]++
+      cResult += "/no error"
+   RECOVER USING oError
+      cResult += "/" + ErrStr( oError )
+   END SEQUENCE
+
+   RETURN cResult
+
+/* hash literal with wrong key */
+STATIC FUNCTION THBadLiteral()
+
+   LOCAL xKey := .T., cResult, oError
+
+   BEGIN SEQUENCE WITH {| e | Break( e ) }
+      cResult := V2S( { "z" => 0, xKey => 1 } )
+   RECOVER USING oError
+      cResult := ErrStr( oError ) + "/" + hb_ntos( Len( oError:args ) )
+   END SEQUENCE
+
+   RETURN cResult
+
+/* static variable initialized by hash literal */
+STATIC FUNCTION THStatic()
+   RETURN hb_ntos( HCounter( "a" ) ) + "/" + hb_ntos( HCounter( "a" ) ) + "/" + ;
+          hb_ntos( HCounter( "b" ) ) + "/" + hb_ntos( HCounter( "b" ) )
+
+STATIC FUNCTION HCounter( cKey )
+
+   STATIC s_hCounts := { "a" => 0, "b" => { 0 } }
+
+   IF HB_ISARRAY( s_hCounts[ cKey ] )
+      RETURN ++s_hCounts[ cKey ][ 1 ]
+   ENDIF
+
+   RETURN ++s_hCounts[ cKey ]
+
+/* --- sizes --- */
+
+/* sizes from 1 to 20 (small hashes are scanned, bigger ones use index),
+   keys of all types, holes after deleting, positions and copies */
+STATIC FUNCTION THSizes( lKeepOrder )
+
+   LOCAL n, cBad := ""
+
+   FOR n := 1 TO 20
+      cBad += SizeCheck( n, lKeepOrder )
+   NEXT
+
+   RETURN cBad
+
+STATIC FUNCTION SizeCheck( n, lKeepOrder )
+
+   LOCAL h := { => }, i, c := "", aOrder := {}, o, xKey
+
+   hb_HKeepOrder( h, lKeepOrder )
+   FOR i := 1 TO n
+      h[ i ] := i * 10
+      h[ i + 0.5 ] := -i
+      h[ "k" + hb_ntos( i ) ] := i
+      h[ 0d20240101 + i ] := i
+   NEXT
+   IF Len( h ) != 4 * n
+      c += "len" + hb_ntos( n ) + " "
+   ENDIF
+   FOR i := 1 TO n
+      IF !( i $ h ) .OR. h[ i ] != i * 10 .OR. !( ( i + 0.5 ) $ h ) .OR. ;
+         h[ "k" + hb_ntos( i ) ] != i .OR. h[ 0d20240101 + i ] != i .OR. h[ i * 1.0 ] != i * 10
+         c += "find" + hb_ntos( n ) + " "
+      ENDIF
+      h[ i ] += 1
+      h[ "k" + hb_ntos( i ) ]++
+   NEXT
+   FOR i := 1 TO n STEP 2
+      hb_HDel( h, i )
+      hb_HDel( h, "k" + hb_ntos( i ) )
+   NEXT
+   FOR i := 1 TO n
+      IF ( i $ h ) != ( i % 2 == 0 ) .OR. ( ( "k" + hb_ntos( i ) ) $ h ) != ( i % 2 == 0 )
+         c += "del" + hb_ntos( n ) + " "
+      ELSEIF i % 2 == 0 .AND. ( h[ i ] != i * 10 + 1 .OR. h[ "k" + hb_ntos( i ) ] != i + 1 )
+         c += "value" + hb_ntos( n ) + " "
+      ENDIF
+   NEXT
+   /* holes are never equal to any key */
+   IF 0 $ h .OR. 0.0 $ h .OR. "" $ h
+      c += "hole" + hb_ntos( n ) + " "
+   ENDIF
+   /* expected order */
+   IF lKeepOrder
+      FOR i := 1 TO n
+         IF i % 2 == 0
+            AAdd( aOrder, i )
+         ENDIF
+         AAdd( aOrder, i + 0.5 )
+         IF i % 2 == 0
+            AAdd( aOrder, "k" + hb_ntos( i ) )
+         ENDIF
+         AAdd( aOrder, 0d20240101 + i )
+      NEXT
+   ELSE
+      /* numbers, dates and strings (shorter first in binary hashes) */
+      FOR i := 1 TO n
+         IF i % 2 == 0
+            AAdd( aOrder, i )
+         ENDIF
+         AAdd( aOrder, i + 0.5 )
+      NEXT
+      FOR i := 1 TO n
+         AAdd( aOrder, 0d20240101 + i )
+      NEXT
+      o := {}
+      FOR i := 2 TO n STEP 2
+         AAdd( o, "k" + hb_ntos( i ) )
+      NEXT
+      FOR EACH xKey IN ASort( o,,, {| x, y | iif( Len( x ) == Len( y ), x < y, Len( x ) < Len( y ) ) } )
+         AAdd( aOrder, xKey )
+      NEXT
+   ENDIF
+   IF Len( aOrder ) != Len( h )
+      c += "order" + hb_ntos( n ) + " "
+   ELSE
+      FOR i := 1 TO Len( aOrder )
+         IF ! KeyEq( hb_HKeyAt( h, i ), aOrder[ i ] ) .OR. hb_HPos( h, aOrder[ i ] ) != i
+            c += "pos" + hb_ntos( n ) + " "
+            EXIT
+         ENDIF
+      NEXT
+   ENDIF
+   o := hb_HClone( h )
+   FOR i := 1 TO Len( aOrder )
+      IF !( aOrder[ i ] $ o ) .OR. !( o[ aOrder[ i ] ] == h[ aOrder[ i ] ] ) .OR. ;
+         ! KeyEq( hb_HKeyAt( o, i ), aOrder[ i ] )
+         c += "copy" + hb_ntos( n ) + " "
+         EXIT
+      ENDIF
+   NEXT
+   FOR i := 1 TO n STEP 2
+      h[ i ] := -1
+   NEXT
+   IF Len( h ) != 3 * n + Int( n / 2 ) .OR. ;
+      ( lKeepOrder .AND. hb_HKeyAt( h, Len( h ) ) != n - 1 + n % 2 )
+      c += "readd" + hb_ntos( n ) + " "
+   ENDIF
+
+   RETURN c
+
+/* big hashes: index slot width changes at 255 and 65535 pairs,
+   integer keys with the same low bits */
+STATIC FUNCTION THBigSizes()
+
+   LOCAL h := { => }, i, n, lOK := .T., cResult
+
+   FOR i := 1 TO 70000
+      h[ i * 1048576 ] := i
+      IF ( i >= 250 .AND. i <= 260 ) .OR. ( i >= 65530 .AND. i <= 65540 )
+         FOR n := 1 TO i STEP Max( 1, Int( i / 97 ) )
+            IF h[ n * 1048576 ] != n .OR. hb_HPos( h, n * 1048576 ) != n
+               lOK := .F.
+            ENDIF
+         NEXT
+      ENDIF
+   NEXT
+   cResult := iif( lOK, "OK", "grow" )
+   lOK := .T.
+   FOR i := 1 TO 70000
+      IF h[ i * 1048576 ] != i
+         lOK := .F.
+      ENDIF
+   NEXT
+   cResult += "/" + iif( lOK, "OK", "find" )
+   FOR i := 1 TO 70000 STEP 2
+      hb_HDel( h, i * 1048576 )
+   NEXT
+   cResult += "/" + hb_ntos( Len( h ) )
+   lOK := .T.
+   FOR i := 1 TO Len( h ) STEP 7
+      IF hb_HKeyAt( h, i ) != i * 2 * 1048576 .OR. hb_HPos( h, i * 2 * 1048576 ) != i
+         lOK := .F.
+      ENDIF
+   NEXT
+
+   RETURN cResult + "/" + iif( lOK, "OK", "pos" )
+
+/* deleting the first pair many times */
+STATIC FUNCTION THFrontDelete( nCount )
+
+   LOCAL h := { => }, i
+
+   FOR i := 1 TO nCount
+      h[ "k" + hb_ntos( i ) ] := i
+   NEXT
+   FOR i := 1 TO nCount - 1
+      hb_HDelAt( h, 1 )
+      IF Len( h ) != nCount - i .OR. hb_HValueAt( h, 1 ) != i + 1 .OR. ;
+         hb_HValueAt( h, Len( h ) ) != nCount .OR. hb_HPos( h, "k" + hb_ntos( nCount ) ) != Len( h )
+         RETURN "bad " + hb_ntos( i )
+      ENDIF
+   NEXT
+
+   RETURN "OK"
+
+/* --- codeblocks which change the hash --- */
+
+/* hb_HMerge() merges the pair given to codeblock even if the codeblock
+   changes or deletes it */
+STATIC FUNCTION THMergeBlock()
+
+   LOCAL h, g, cResult
+
+   h := { "a" => 1, "b" => 2, "c" => 3 }
+   g := { => }
+   hb_HMerge( g, h, {| k, v | h[ k ] := v * 100, .T. } )
+   cResult := HDump( g )
+
+   h := { "a" => 1, "b" => 2, "c" => 3 }
+   g := { => }
+   hb_HMerge( g, h, {| k | iif( k == "a" .OR. k == "c", hb_HDel( h, k ), NIL ), .T. } )
+   cResult += "/" + HDump( g )
+
+   h := { "a" => 1, "b" => 2, "c" => 3 }
+   g := { => }
+   hb_HMerge( g, h, {| k | iif( k == "a", hb_HClear( h ), NIL ), .T. } )
+   cResult += "/" + HDump( g )
+
+   h := { "a" => 1 }
+   g := { => }
+   hb_HMerge( g, h, {|| AEval( Array( 100 ), {| x, i | HB_SYMBOL_UNUSED( x ), h[ i ] := i } ), .T. } )
+
+   RETURN cResult + "/" + HDump( g ) + ":" + hb_ntos( Len( h ) )
+
+STATIC FUNCTION THEvalChange()
+
+   LOCAL h, c := ""
+
+   h := { 1 => "a", 2 => "b", 3 => "c", 4 => "d" }
+   hb_HEval( h, {| k, v | c += v, iif( k == 1, hb_HDel( h, 3 ), NIL ) } )
+   c += "/" + hb_ntos( Len( h ) )
+   h := { 1 => 1, 2 => 2, 3 => 3 }
+   c += "/" + hb_ntos( hb_HScan( h, {|| hb_HClear( h ), .F. } ) ) + "/" + hb_ntos( Len( h ) )
+
+   RETURN c
+
+/* --- keys of all types --- */
+
+STATIC FUNCTION THKeyMatrix( nHash )
+
+   LOCAL aKeys := { "a", "A", "", " a", "a ", "B", 1, 1.0, -0.0, 0, 2.5, 0.1 + 0.2, ;
+                    1000000000000, 0d20240229, hb_SToD( "" ), .T., NIL, {} }
+   LOCAL h, xKey, c := ""
+
+   IF nHash == 3
+      h := { => }
+   ELSE
+      h := { "a" => 1, "B" => 2, "" => 3, 1 => 4, 2.5 => 5, 0d20240229 => 6, 0 => 7 }
+      hb_HCaseMatch( h, nHash == 1 )
+   ENDIF
+
+   FOR EACH xKey IN aKeys
+      c += iif( xKey:__enumIndex() == 1, "", " " ) + ;
+           KeyProbe( {|| h[ xKey ] } ) + "," + ;
+           KeyProbe( {|| hb_HHasKey( h, xKey ) } ) + "," + ;
+           KeyProbe( {|| hb_HPos( h, xKey ) } ) + "," + ;
+           KeyProbe( {|| hb_HGetDef( h, xKey, "d" ) } )
+   NEXT
+
+   RETURN c
+
+STATIC FUNCTION KeyProbe( bBlock )
+
+   LOCAL cResult, oError
+
+   BEGIN SEQUENCE WITH {| e | Break( e ) }
+      cResult := V2S( Eval( bBlock ) )
+   RECOVER USING oError
+      cResult := "E" + hb_ntos( oError:subCode )
+   END SEQUENCE
+
+   RETURN cResult

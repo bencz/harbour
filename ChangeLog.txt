@@ -7,6 +7,25 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-11-30 12:34 UTC-0300 Alexandre Bencz
+  * src/vm/hashfunc.c
+    ! fixed hb_HMerge() with codeblock which changes source hash. Pointers
+      to the key and value in source hash were used after the codeblock
+      was executed, so when it deleted or cleared pairs of source hash
+      the freed memory was accessed (crash) or a different pair was
+      merged. Now the pair given to the codeblock is copied before.
+
+  * utils/hbtest/rt_hash.prg
+    + added tests for nested hashes and arrays (reading and compound
+      assignments through many levels, shared and cyclic parts, clones),
+      deep chains of hashes and arrays (clone, serialization, JSON and
+      release), many hashes in an array, GC with values of all types,
+      hash literal and static variable, all sizes around internal limits
+      of hash implementation (linear scan, index widths) with holes after
+      deleting keys, deleting the first pair many times, codeblocks which
+      change the hash they walk and lookups of keys of all types in
+      case sensitive, case insensitive and empty hashes.
+
 2026-11-30 12:17 UTC-0300 Alexandre Bencz
   * contrib/hbhpdf/pdfa.c
     ! fixed compilation with libharu 2.4.5 and newer. Its hpdf.h does not
