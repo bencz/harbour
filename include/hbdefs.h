@@ -544,8 +544,13 @@ typedef HB_U32       HB_SYMCNT;
 #     define HB_ULL( num )          num
 #  endif
 #elif defined( _MSC_VER )
-#  define HB_LL( num )           num
-#  define HB_ULL( num )          num
+#  if _MSC_VER >= 1200
+#     define HB_LL( num )           num##i64
+#     define HB_ULL( num )          num##ui64
+#  else
+#     define HB_LL( num )           num
+#     define HB_ULL( num )          num
+#  endif
 #else
 #  define HB_LL( num )           num##LL
 #  define HB_ULL( num )          num##ULL
@@ -801,7 +806,7 @@ typedef HB_U32 HB_FATTR;
 
 #ifndef PFLL
 #  if ( defined( __BORLANDC__ ) || defined( _MSC_VER ) || defined( __MINGW32__ ) ) && \
-      ! defined( __clang__ )
+      ! defined( __clang__ ) && ! ( defined( _UCRT ) && defined( __GNUC__ ) )
 #     define PFLL    "I64"
 #  else
 #     define PFLL    "ll"

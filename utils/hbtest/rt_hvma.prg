@@ -638,17 +638,15 @@ PROCEDURE Main_HVMA()
    HBTEST THVMSwitch( 0 )                         IS "other"
    HBTEST THVMSwitch( "a" )                       IS "str"
    HBTEST THVMSwitch( "b" )                       IS "other"
-#ifdef __HB_INT64__
-   IF hbtest_Int64()
-      HBTEST THVMSwitch( 5000000000 )                IS "big"
-      HBTEST THVMSwitch( -5000000000 )               IS "negbig"
-      HBTEST THVMSwitch( 9223372036854775807 )       IS "max"
-      HBTEST THVMSwitch( 4294967297 )                IS "other"
-      HBTEST THVMSwitch( 4294967303 )                IS "other"
-      HBTEST THVMSwitch( -2147483648 )               IS "int32min"
-      HBTEST THVMSwitch( 2147483648 )                IS "other"
-      HBTEST THVMSwitch( -9223372036854775807 - 1 )  IS "min"
-   ENDIF
+#ifdef __INT64BIT__
+   HBTEST THVMSwitch( 5000000000 )                IS "big"
+   HBTEST THVMSwitch( -5000000000 )               IS "negbig"
+   HBTEST THVMSwitch( 9223372036854775807 )       IS "max"
+   HBTEST THVMSwitch( 4294967297 )                IS "other"
+   HBTEST THVMSwitch( 4294967303 )                IS "other"
+   HBTEST THVMSwitch( -2147483648 )               IS "int32min"
+   HBTEST THVMSwitch( 2147483648 )                IS "other"
+   HBTEST THVMSwitch( -9223372036854775807 - 1 )  IS "min"
 #endif
 
    /* integer constants in functions (-gc3 uses special functions for them)
@@ -659,9 +657,9 @@ PROCEDURE Main_HVMA()
    HBTEST RTSTR( TIntConstRet2() )                IS " 10          5"
    HBTEST RTSTR( TIntConstRet3() )                IS " 11  5000000000"
    HBTEST TIntConstEdge()                         IS " 20          -2147483648| 20          -2147483648| 20          -1000000000| 11  9999999999| 12  10000000000"
-   IF hbtest_Int64()
-      HBTEST TIntConstMin()                          IS "-9223372036854775808|-9223372036854775808|T|-9223372036854775807|-2147483648|T"
-   ENDIF
+#ifdef __INT64BIT__
+   HBTEST TIntConstMin()                          IS "-9223372036854775808|-9223372036854775808|T|-9223372036854775807|-2147483648|T"
+#endif
 #endif
 
    RETURN
@@ -689,6 +687,8 @@ STATIC FUNCTION TIntConstEdge()
    RETURN RTSTR( -2147483648 ) + "|" + RTSTR( n ) + "|" + ;
           RTSTR( -1000000000 ) + "|" + RTSTR( 9999999999 ) + "|" + RTSTR( 10000000000 )
 
+#ifdef __INT64BIT__
+
 STATIC FUNCTION TIntConstMin()
    LOCAL n, i
    n := -9223372036854775807 - 1
@@ -696,6 +696,8 @@ STATIC FUNCTION TIntConstMin()
    RETURN hb_ntos( n ) + "|" + hb_ntos( -9223372036854775807 - 1 ) + "|" + ;
           iif( n == -9223372036854775807 - 1, "T", "F" ) + "|" + hb_ntos( n + 1 ) + "|" + ;
           hb_ntos( i ) + "|" + iif( i == -2147483648, "T", "F" )
+
+#endif
 
 STATIC FUNCTION TIntConstRet1()
    RETURN 1234567890
@@ -713,7 +715,7 @@ STATIC FUNCTION THVMSwitch( xValue )
       RETURN "one"
    CASE 7
       RETURN "seven"
-#ifdef __HB_INT64__
+#ifdef __INT64BIT__
    CASE 5000000000
       RETURN "big"
    CASE -5000000000

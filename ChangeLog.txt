@@ -7,6 +7,73 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-02 16:04 UTC+0200 Aleksander Czajczynski (hb fki.pl)
+  * include/hbver.ch
+    + add new HB_VERSION_INTWIDTH constant
+
+  * src/rtl/version.c
+    + added hb_Version( HB_VERSION_INTWIDTH ) -> 32, 64
+      It is similar to HB_VERSION_BITWIDTH, but returns maxiumum
+      runtime supported integer length in bits, may be wider than
+      *_BITWIDTH.
+
+   * src/pp/hbpp.c
+   * src/pp/ppcore.c
+     + introduced __INT64BIT__ .prg-level macro to mark code that
+       explicitly depends on it (similar to __ARCH64BIT__ but not
+       the same from source code point of view)
+
+   * src/rtl/hbdyn.c
+     ! fix to build on Windows in HB_LONG_LONG_OFF mode, some
+       compilers seem to tolerate more here, please add
+       exceptions for them if you need such uncommon scenario
+
+   * utils/hbmk2/hbmk2.prg
+     + add {int64} filter tag for .hbp files, that can be used
+       to mark or exclude files from build process
+
+     + new cross-build warning
+
+   * contrib/hbtinymt/3rd/tinymt/tinymt.hbp
+   * contrib/hbzebra/hbzebra.hbp
+   * contrib/hbtinymt/hbtinymt.hbp
+     ! fix 32-builds by using {int64} filter
+
+   * contrib/hbtinymt/hbtinymt.hbx
+   * contrib/hbzebra/hbzebra.hbx
+     ! 32-bit dynamic builds fix reusing __INT64BIT__ for non fully
+       portable parts of code
+
+       NOTE: hbmk2 -hbx= does not regenerate these annotations right now
+
+   * utils/hbtest/hbtest.prg
+   * utils/hbtest/rt_hvma.prg
+   * utils/hbtest/rt_math.prg
+   * utils/hbtest/rt_trans.prg
+     * changed #if __HARBOUR__ to __INT64BIT__ in recently added
+       related tests
+
+     + warn about runtime/compiler mismatch
+
+     ; full rebuild with make clean is suggested if you're updating
+       a source tree
+
+   * contrib/hbodbc/odbc.c
+   * contrib/hbwin/wapi_winbase_1.c
+   * contrib/hbwin/win_misc_1.c
+   * contrib/hbwin/win_regc.c
+   * contrib/sddodbc/core.c
+     ! added fallbacks or guards for 32-bit only targets
+
+2026-12-01 21:05 UTC+0200 Aleksander Czajczynski (hb fki.pl)
+  * include/hbdefs.h
+    ! use correct PFLL format specifier when the target is Windows UCRT
+      and GCC compiler is used, it diverged from old MINGW.
+
+2026-12-01 00:45 UTC+0200 Aleksander Czajczynski (hb fki.pl)
+  * .github/workflows/windows-ci.yml
+    * use archived mirror of MINGW32 that is now deprecated by MSYS2
+
 2026-11-30 14:13 UTC-0300 Alexandre Bencz
   * include/hbapi.h
   * src/harbour.def
@@ -289,14 +356,73 @@
       They document the current behaviour before the planned rewrite of
       the hash item implementation.
 
+2026-11-27 23:10 UTC+0200 Aleksander Czajczynski (hb fki.pl)
+  + contrib/hbmisc/ntp.prg
+  + contrib/hbmisc/tests/ntp.prg
+    + actual files missing from the commit
+
+2026-11-27 22:58 UTC+0200 Aleksander Czajczynski (hb fki.pl)
+  * src/common/expropt2.c
+    ! readded recent #if lost in merge
+
+  * utils/hbtest/rt_hvm.prg
+  * utils/hbtest/rt_misc.prg
+  * utils/hbtest/rt_str.prg
+  * utils/hbtest/rt_stra.prg
+    * added more tests from Viktor's forked Harbour 3.4 (all passing)
+      sources:
+      https://github.com/vszakats/hb/blob/main/utils/hbtest/rt_hvm.prg
+      https://github.com/vszakats/hb/blob/main/utils/hbtest/rt_misc.prg
+      https://github.com/vszakats/hb/blob/main/utils/hbtest/rt_str.prg
+      https://github.com/vszakats/hb/blob/main/utils/hbtest/rt_stra.prg
+
+  * contrib/hbmisc/hbmisc.hbp
+  + contrib/hbmisc/ntp.prg
+  + contrib/hbmisc/tests/ntp.prg
+    + from Viktor's fork, added function to query to time from an NTP time server:
+      hb_ntp_GetTimeUTC( <cServer>, [<nPort>=123], [<nTimeOut>=10000] ) -> <tTime>
+
+      original commit: 2013-12-24 00:32 UTC+0100 Viktor Szakats
+
+2026-11-27 18:53 UTC+0200 Aleksander Czajczynski (hb fki.pl)
+  * src/vm/hvm.c
+    ! final fix of type
+
+  * src/rtl/gtwin.c
+    % unused static variables wrapped with #if 0
+
+2026-11-27 18:32 UTC+0200 Aleksander Czajczynski (hb fki.pl)
+  * src/vm/hvm.c
+    ! fix hopefully a final typo in the same code
+
+2026-11-27 18:19 UTC+0200 Aleksander Czajczynski (hb fki.pl)
+  * src/vm/hvm.c
+    ! correction to previous commit to use portable macro instead,
+      sizeof() usage was not portable
+
+2026-11-27 17:10 UTC+0200 Aleksander Czajczynski (hb fki.pl)
+  * src/vm/hvm.c
+    * fast-path supplement in C89 branch of new hb_vmIntMult()
+      overflow checking code on platforms with 64-bit int
+
+2026-11-27 16:05 UTC+0200 Aleksander Czajczynski (hb fki.pl)
+  * include/hbdefs.h
+    ! validate and fix HB_LL() macro so newly introduced 64-bit
+      math hbtest's are passed on MSVC 6.0/2003, as large
+      numeric literals without fractional part are not correctly
+      detected as integer there
+
+  * ChangeLog.txt
+    * cleanup
+
 2026-11-26 21:21 UTC+0200 Aleksander Czajczynski (hb fki.pl)
-   * utils/hbtest/rt_array.prg
-   * utils/hbtest/rt_hvma.prg
-   * utils/hbtest/rt_math.prg
-     + new tests contributed by Alexandre Bencz, related to 64-bit maths,
-       also in SWITCH. Plus linked-list like array exercise for GC.
-       Fixes for the issues will follow after they are reviewed.
-       The test will be also modified to do less in HB_LONG_LONG_OFF mode.
+  * utils/hbtest/rt_array.prg
+  * utils/hbtest/rt_hvma.prg
+  * utils/hbtest/rt_math.prg
+    + new tests contributed by Alexandre Bencz, related to 64-bit maths,
+      also in SWITCH. Plus linked-list like array exercise for GC.
+      Fixes for the issues will follow after they are reviewed.
+      The test will be also modified to do less in HB_LONG_LONG_OFF mode.
 
 2026-11-26 20:53 UTC+0200 Aleksander Czajczynski (hb fki.pl)
   * src/vm/hvm.c
@@ -309,6 +435,19 @@
   * include/hbdefs.h
     ! fix the coverage of HB_LONG_LONG_OFF to restore pure 32-bit
       compilers
+
+  ; Alexandre Bencz works below merged from
+    https://github.com/bencz/harbour/commit/a406d584f1a6602da988382c222542db7920cceb
+    https://github.com/bencz/harbour/commit/7d3d6d734cd321dcc28249873add83690c08b190
+    https://github.com/bencz/harbour/commit/afef8026c087b7a5fb7fe4eaa9e39ed2903bd954
+    https://github.com/bencz/harbour/commit/8f05ed8879d91035e53187b0bcc52c13c8e1da82
+    https://github.com/bencz/harbour/commit/1e0a833e71decce1f596aed612db3eb9a0edc57a
+    https://github.com/bencz/harbour/commit/86cd361134636bb3e691d0d7ad67ba0be1576d05
+    https://github.com/bencz/harbour/commit/3feeeff9fbde55d515c53a3c11acfdc416d216bf
+    https://github.com/bencz/harbour/commit/e16112da0741aa953d5ab38bf8ead46fa2a9dbf2
+    https://github.com/bencz/harbour/commit/5f07adb158cb8d0779b2c6cdd127b82734f1b685
+    with src/rtl/itemseri.c file skipped, xHarbour deserialization will
+    be revalidated separately
 
 2026-11-26 12:14 UTC-0300 Alexandre Bencz
   * include/hbdefs.h
@@ -4331,7 +4470,6 @@
       references.
       I created the problem on 2023-01-30 15:18 UTC+0100 and it was reported
       as internal error 9024: hb_xrealloc requested to resize to zero bytes
-
 
 2023-02-01 13:49 UTC+0100 Przemyslaw Czerpak (druzus/at/poczta.onet.pl)
   * contrib/xhb/xhb.hbx
@@ -13360,7 +13498,6 @@
   * src/rtl/gtxwc/gtxwc.c
     ! fixed recent modification (force character redrawing)
 
-
 2014-10-13 17:11 UTC+0200 Przemyslaw Czerpak (druzus/at/poczta.onet.pl)
   * src/Makefile
     ! fixed to only include compilable GTs in Harbour dynlib
@@ -15538,7 +15675,6 @@
 
   * contrib/hbwin/hbolesrv.c
     ! fixed char -> TCHAR after recent unicodification
-
 
 2014-01-14 23:36 UTC+0100 Przemyslaw Czerpak (druzus/at/poczta.onet.pl)
   * config/win/global.mk
@@ -37068,7 +37204,6 @@
          /*....................*/ // User defined separator line
                                   // and a blank line after the separator
 
-
 2012-08-11 22:52 UTC-0800 Pritpal Bedi (bedipritpal@hotmail.com)
   * contrib/hbide/edit.prg
     ! Fixed: undo stack was behaving weired once statement structures
@@ -40878,7 +41013,6 @@
   + contrib/hbqt/qtxml/qth/QXmlReader.qth
   + contrib/hbqt/qtxml/qth/QXmlSimpleReader.qth
     + Added: Qt's QtXml module contained classes.
-
 
 2012-07-05 21:15 UTC-0800 Pritpal Bedi (bedipritpal@hotmail.com)
   + contrib/hbqt/qtdeclarative
@@ -79203,7 +79337,6 @@
 
   * contrib/hbide/ideedit.prg
 
-
 2010-07-04 21:25 UTC+0200 Jacek Kubica (kubica@wssk.wroc.pl)
   * examples/httpsrv/modules/tableservletdb.prg
     ! Fixed: mismatch error in two methods declaration
@@ -89448,7 +89581,6 @@
     * updated included header files
       (it fixes problem with BCC5.5 and POCC/XCC builds)
 
-
 2010-05-15 09:16 UTC+0200 Viktor Szakats (vszakats.net/harbour)
   * contrib/hbziparc/hbziparc.prg
     ! Fixed regression in HB_ZIPFILE() to make it work in
@@ -93659,7 +93791,6 @@
      ;TODO: Loading existing doc and merging it back after edits, on disk.
             Loading doc from source file and replacing old with new one.
             And many more, plus, whatever you will demand.
-
 
 2010-03-15 23:57 UTC+0100 Przemyslaw Czerpak (druzus/at/priv.onet.pl)
   * harbour/contrib/hbwin/wapi_winuser.c
@@ -112806,7 +112937,6 @@
       per visibility. There are a lot of notes on my drawing-board to implement.
       Just for now please report back your opinions.
 
-
 2009-11-27 09:25 UTC+0100 Viktor Szakats (vszakats.net/harbour)
   * contrib/hbqt/detect.mk
   - contrib/hbqt/qtwebkit
@@ -112964,7 +113094,6 @@
   * harbour/contrib/hbwin/legacycd.c
   * harbour/contrib/hbwin/legacyco.c
     * moved code inside #ifndef HB_WIN_LEGACY_LEVEL_OFF
-
 
 2009-11-25 19:10 UTC+0200 Mindaugas Kavaliauskas (dbtopas/at/dbtopas.lt)
   * harbour/contrib/rddads/ads1.c
@@ -117750,7 +117879,6 @@
   * contrib/hbxbp/tests/demoxbp.prg
     % Fixes TO release memory properly.
     ! Only a small part is remaining FOR optimization and complete memory recovery.
-
 
 2009-10-28 02:01 UTC-0800 Pritpal Bedi (pritpal@vouchcac.com)
   * contrib/hbqt/hbqt_slots.cpp
@@ -151241,7 +151369,6 @@
    /*                                                                     */
    /*  Przemek, please review the code and guide me what way it should go */
 
-
 2009-04-22 20:39 UTC+0200 Przemyslaw Czerpak (druzus/at/priv.onet.pl)
   * harbour/source/hbpcre/pcreinal.h
     ! repeated BOOL typedef
@@ -151643,7 +151770,6 @@
     + Added several new classes, hbqtgen.prg adjusted for
       new definitions, implemented more info in the sources
       but deferred for next commit.
-
 
 2009-04-18 17:41 UTC-0800 Pritpal Bedi (pritpal@vouchcac.com)
   * harbour/contrib/gtqtc/Makefile
@@ -154048,7 +154174,6 @@
            - .
            - play with gadgets
 
-
 2009-03-31 02:58 UTC+0200 Viktor Szakats (vszakats.net/harbour)
   * include/hbsetup.h
     % '( defined(__POCC_TARGET__) && __POCC_TARGET__ == 2 ) )'
@@ -154410,7 +154535,6 @@
 
     ; REQUEST ( Przemek ) - Can you please provide a GTWVT.C like
              skeleton .cpp which I could use as a base for GTQTC ?
-
 
 2009-03-29 22:26 UTC+0200 Viktor Szakats (vszakats.net/harbour)
   * config/dos/owatcom.cf
@@ -155112,7 +155236,6 @@
 
   * contrib/examples/hbwhat/tests/hbwhat.hbp
     - Removed no longer necessary Windows libs.
-
 
 2009-03-27 02:53 UTC+0100 Przemyslaw Czerpak (druzus/at/priv.onet.pl)
   * harbour/tests/speedtst.prg
@@ -157553,7 +157676,6 @@
 
     ;TODO - Write a comprehensive help to exploit CUI-GUI functionality.
             Will do in a few days.
-
 
 2009-03-16 00:38 UTC+0100 Viktor Szakats (vszakats.net/harbour)
   * bin/postinst.bat
@@ -168107,7 +168229,6 @@
     ;
     Compile as : hbmk_b32 -mt demoxbp
 
-
 2008-12-08 16:30 UTC+0100 Przemyslaw Czerpak (druzus/at/priv.onet.pl)
   * harbour/bin/hb-mkslib.sh
     ! fixed last modification
@@ -168911,7 +169032,6 @@
 
   * harbour/contrib/gtwvg/wvgcrt.prg
     ! Fixes to some events behaviors. Copy and Paste syndrome :-(
-
 
 2008-11-15 08:17 UTC-0800 Pritpal Bedi (pritpal@vouchcac.com)
   * harbour/contrib/gtwvg/gtwvg.c
@@ -170234,7 +170354,6 @@
 
   * source/rtl/gtwvt/gtwvt.c
     * Typo, minor formatting.
-
 
 2008-11-07 14:19 UTC+0100 Przemyslaw Czerpak (druzus/at/priv.onet.pl)
   * harbour/source/vm/set.c
@@ -182650,7 +182769,6 @@
     * protected by a #define the call to SetWindowLongPtr(), not know by MSVC 6 (_MSC_VER < 1400)
     * not tested as working, just compile ok  !!!
 
-
 2008-07-11 17:33 UTC+0200 Przemyslaw Czerpak (druzus/at/priv.onet.pl)
   * harbour/include/dbedit.ch
   * harbour/source/rtl/dbedit.prg
@@ -194292,7 +194410,6 @@
       DrawText( _s->hGuiDC, text, strlen( hb_parc( 6 ) ), &rc, iAlignH | DT_WORDBREAK | DT_TOP );
                                   ^--------------------^  OK | How to compute length of "text"
 
-
 2007-11-22 21:45 UTC+0800 Pritpal Bedi (pritpal@vouchcac.com)
   * harbour/contrib/gtwvg/wvtutils.c
     ! Fixes for UNICODE Support.
@@ -203010,7 +203127,6 @@
       (sending an unknown message results in a query of lookup tables. If that query is successful,
       a HTML node .OR. the value of an attribute is returned. Otherwise, a runtime error is raised)
 
-
 2007-05-11 18:24 UTC+0100 Viktor Szakats (vszakats.net/harbour)
    * harbour/source/compiler/harbour.y
      ! Fixed error message text when unclosed multiline codeblock
@@ -203361,7 +203477,6 @@
 
         USE Inventor NEW VIA "BMDBFCDX"
         SET OPTIMIZE ON
-
 
 2007-05-03 16:22 UTC+0200 Przemyslaw Czerpak (druzus/at/priv.onet.pl)
   * harbour/source/rdd/usrrdd/usrrdd.c
@@ -208415,7 +208530,6 @@
    HB_APARAMS() - returns array with all passed parameters
    or usual name of parameter variable in case of syntax 2)
 
-
 2006-09-19 18:40 UTC+0200 Przemyslaw Czerpak (druzus/at/priv.onet.pl)
   * harbour/include/hbexprb.c
   * harbour/source/vm/hvm.c
@@ -209559,7 +209673,6 @@
    * source/pp/ppcore.c
       * fixed some cases of access to unallocated memory
 
-
 2006-08-08 11:40 UTC+0100 Ryszard Glab <rglab//imid.med.pl>
    * source/pp/pplib.c
       * suppressed preprocessing of empty lines
@@ -209567,7 +209680,6 @@
    * utils/hbpptest/pretest.prg
       * added line length to MLCOUNT to correctly count the
         number of lines to process
-
 
 2006-08-07 14:00 UTC+0100 Ryszard Glab <rglab//imid.med.pl>
    * source/compiler/harbour.y
@@ -209578,7 +209690,6 @@
 
    * TODO
       * removed 'to fix' vertical spacing in ppo files
-
 
 2006-08-07 12:20 UTC+0200 Przemyslaw Czerpak (druzus/at/priv.onet.pl)
   * xharbour/include/usrrdd.ch
@@ -209675,7 +209786,6 @@
         (this fixes error during compilation of browdbx.prg)
       * fixed a warning in hb_compStaticGetName
 
-
 2006-07-27 14:20 UTC+0100 Ryszard Glab <rglab//imid.med.pl>
    * include/hbcomp.h
    * source/compiler/genc.c
@@ -209691,7 +209801,6 @@
 
    * source/util/hbpptest/pretest.prg
       * fixed for current state of preprocessor
-
 
 2006-07-27 01:18 UTC+0100 Viktor Szakats (vszakats.net/harbour)
    * harbour/source/rtl/dbedit.prg
@@ -209798,7 +209907,6 @@
       * fixed access to unallocated memory
       * added more test cases
 
-
 2006-07-21 02:47 UTC+0200 Przemyslaw Czerpak (druzus/at/priv.onet.pl)
   * harbour/source/rdd/dbcmd.c
   * harbour/source/rdd/dbf1.c
@@ -209849,7 +209957,6 @@
         and harbour and next use diff utility to compare outputs -
         ignore the number of white spaces (use diff -w -u ...)
 
-
 2006-07-18 21:26 UTC+0200 Przemyslaw Czerpak (druzus/at/priv.onet.pl)
   * harbour/source/vm/hvm.c
     ! fixed executing EXIT procedures after external to BEGIN SEQUENCE / END
@@ -209888,7 +209995,6 @@
 
    * utils/hbpptest/pretest.prg
       * added more test cases (3 of them fails)
-
 
 2006-07-18 12:00 UTC+0200 Przemyslaw Czerpak (druzus/at/priv.onet.pl)
   * harbour/source/vm/hvm.c
@@ -211585,7 +211691,6 @@
    * include/hbver.h
       * modified to store build number 46
 
-
 2006-05-29 14:10 UTC+0100 Ryszard Glab <rglab//imid.med.pl>
    * source/pp/ppcore.c
       *fixed invalid memory access
@@ -211595,7 +211700,6 @@
       in PARAMETERS and PRIVATE statements (NOTICE: this error is
       generated when automatic memvar declaration was requested only
       using -a command line switch)
-
 
 2006-05-23 14:21 UTC+0300 Chen Kedem <niki@synel.co.il>
    * doc/whatsnew.txt
@@ -211731,7 +211835,6 @@
       * fixed bug in ParseOptional
       <"var"> were not recognized correctly
       (This fixes SET RELATION bug reported by David Macias)
-
 
 2006-04-15 20:20 UTC+0200 Przemyslaw Czerpak (druzus/at/priv.onet.pl)
   * harbour/include/Makefile
@@ -211871,14 +211974,12 @@
       * fixed calls to hb_pp_ParseDirective
       * increased back the input buffer to HB_PP_STR_SIZE (12288 bytes)
 
-
 2006-03-29 11:55 UTC+0100 Ryszard Glab <rglab//imid.med.pl>
    * include/hbpp.h
       *fixed declaration of hb_pp_StreamBlock
 
    * source/pp/ppcore.c
       * added two guards for buffer overflow
-
 
 2006-03-28 18:00 UTC+0200 Przemyslaw Czerpak (druzus/at/priv.onet.pl)
   * harbour/source/compiler/harbour.c
@@ -211895,7 +211996,6 @@
 
   * source/pp/ppcore.c
     * fixed calculation of length of stringify expressions
-
 
 2006-03-28 13:46 UTC+0200 Jacek Kubica (kubica/at/wssk.wroc.pl)
     * harbour/makefile.bc
@@ -211959,7 +212059,6 @@
     * fixed my last commits
     * processed this file with indent
 
-
 2006-03-25 03:30 UTC+0100 Przemyslaw Czerpak (druzus/at/priv.onet.pl)
   * harbour/include/hbstack.h
   * harbour/source/vm/estack.c
@@ -211994,7 +212093,6 @@
 
   * tests/pretest.prg
     * added more tests to check preprocessor
-
 
 2006-03-22 16:05 UTC+0100 Przemyslaw Czerpak (druzus/at/priv.onet.pl)
   * harbour/include/hbstack.h
@@ -212394,7 +212492,6 @@
   + tests/pretest.prg
     + added the file to show '#pragma __stream' and '#pragma __cstream'
 
-
 2006-03-09 16:30 UTC+0100 Ryszard Glab <rglab//imid.med.pl>
   * include/hbapi.h
   * include/hbexpra.c
@@ -212591,7 +212688,6 @@
       * fixed GPF in handling of '&macro.tekst' syntax
         (introduced recently)
 
-
 2006-02-22 21:25 UTC-0400 Alejandro de Garate <alex_degarate@hotmail.com>
    * harbour/.cvsignore
    restored to previous 1.9 revision
@@ -212666,7 +212762,6 @@
       * even more fixes to memory leaks in the compiler
        (all compiler structures are deallocated on exit now, really :)
 
-
 2006-02-16 14:40 UTC+0100 Ryszard Glab <rglab//imid.med.pl>
    * include/hbcomp.h
    * include/hbexpra.c
@@ -212677,7 +212772,6 @@
    * source/compiler/harbour.y
    * source/compiler/hbgenerr.c
       * all compiler structures are deallocated on exit now
-
 
 2006-02-15 20:24 UTC+0100 Viktor Szakats (vszakats.net/harbour)
    * harbour/hrbdll.bc
@@ -214238,7 +214332,6 @@
    Notice:
       The above changes apply only to FLEX version!
 
-
 2005-11-13 21:21 UTC+0100 Jacek Kubica (kubica/at/wssk.wroc.pl)
   * harbour/contrib/ole/bldtest.bat
   * harbour/contrib/ole/hbtest.prg
@@ -215015,7 +215108,6 @@ NOTE:
    * source/common/expropt2.c
       * fixed bug in ASC() optimization (when character code > 127)
 
-
 2005-10-05 03:08 UTC-0500 David Arturo Macias Corona <dmacias@mail.udg.mx>
   * harbour/include/hbextern.ch
     ! added missing declarations:
@@ -215023,7 +215115,6 @@ NOTE:
   * harbour/contrib/mysql/tmysql.prg
     ! added conversion from tiny int MySQL type into numeric DBF. (an error before).
       Supplied by Mitja Podgornik
-
 
 2005-09-28 13:05 UTC+0100 Ryszard Glab <rglab@imid.med.pl>
    * makefile.bc
@@ -215042,7 +215133,6 @@ NOTE:
 
    * source/rtl/gtcrs/gtcrs.c
       * fixed restoring of alternate characters flag
-
 
 2005-09-27 15:10 UTC-0800 Luis Krause Mantilla <lkrausem /*at*/ shaw /*dot*/ ca>
   * harbour/contrib/rdd_ads/adsfunc.c
@@ -215090,14 +215180,12 @@ NOTE:
       * removed definition of DBSKIPPER function (it is defined
       already in rtl/browdbx.prg)
 
-
 2005-09-23 13:45 UTC+0100 Ryszard Glab <rglab@imid.med.pl>
    * makefile.bc
    * makefile.nt
    * makefile.vc
    * makefile64.nt
       * updated build files for non-GNU make engines
-
 
 2005-09-23 15:45 UTC+0100 Ryszard Glab <rglab@imid.med.pl>
    * config/global.cf
@@ -215159,7 +215247,6 @@ NOTE:
    + source/rdd/hsx/hsx.c
       * changes to synhronize RDD code with xHarbour (state of 23.09.2005)
         Many, many thanks to Przemek Czerpak for his work.
-
 
 2005-09-20 10:16 UTC+0100 Viktor Szakats (vszakats.net/harbour)
 
@@ -215354,7 +215441,6 @@ NOTE:
 
    Please notice that Microsoft C 64 compiler is a cross compiler that works as a 32-bit
    application, so this is the only way found by now to detect we want to build for 64-bit.
-
 
 2005-04-29 06:08 UTC+0100 Antonio Linares <alinares@fivetechsoft.com>
    + make_vc64.bat
@@ -215672,12 +215758,10 @@ NOTE:
     * fixed possible GPF in hb_itemCopyC()
     * modified hb_itemGetPtr() to check item type
 
-
 2005-01-06 12:15 UTC+0100 Ryszard Glab <rglab@imid.med.pl>
    * source/pp/ppcore.c
       * defined pseudo-functions' parameters are case sensitive now
       (this fixes bug #define F( n )  FF( n, N ) )
-
 
 2005-01-03 14:15 UTC+0100 Ryszard Glab <rglab@imid.med.pl>
    * include/hbexprb.c
@@ -215686,7 +215770,6 @@ NOTE:
       * fixed to compile with SIMPLEX defined
       Notice: Simplex version is not updated for a long time and
       it doesn't support all fixes from FLEX version
-
 
 2005-01-03 10:30 UTC+0100 Ryszard Glab <rglab@imid.med.pl>
    * include/hbcomp.h
@@ -215715,7 +215798,6 @@ NOTE:
    * source/vm/memvars.c
       * changed algorithm for recycling of unused memvar values
         - thanks to Przemek
-
 
 2004-12-31 06:16 UTC-0800 Luis Krause Mantilla <lkrausem /*at*/ shaw /*dot*/ ca>
   * harbour/source/codepage/cdpesmwi.c
@@ -215977,7 +216059,6 @@ NOTE:
    * source/vm/debug.c
       *removed diagnostic hb_dbgstop()
 
-
 2004-12-24 07:47 UTC+0100 Ryszard Glab <rglab@imid.med.pl>
    * include/hbapi.h
    * source/vm/codebloc.c
@@ -215989,7 +216070,6 @@ NOTE:
 
    * source/vm/debug.c
       *removed diagnostic hb_dbgstop()
-
 
 2004-12-20 05:00 UTC-0500 David G. Holm <dholm@jsd-llc.com>
   * config/global.cf
@@ -216628,7 +216708,6 @@ NOTE:
   + harbour/contrib/mysql/diffeng.txt
     Describe modifications to programs of harbour\contrib\mysql, in English
 
-
 2004-10-05 05:39 UTC-0500 David Arturo Macias Corona <dmacias@mail.udg.mx>
   * harbour/contrib/mysql/tmysql.prg
   * harbour/contrib/mysql/tsqlbrw.prg
@@ -216668,7 +216747,6 @@ NOTE:
 
    * source/pp/ppcore.c
       * fixed support for '&macro.' in complex expressions
-
 
 2004-09-07 10:30 UTC+0100 Ryszard Glab <rglab@imid.med.pl>
    * source/pp/ppcore.c
@@ -217053,7 +217131,6 @@ NOTE:
    * source/compiler/harbour.c
       * fixed to compile FOR var[index]
 
-
 2004-06-02 05:30 UTC-0400 Alejandro de Garate <alex_degarate@hotmail.com>
 
   * doc\en\file.txt
@@ -217081,7 +217158,6 @@ NOTE:
   + doc\es\file.txt
     + Added file's operations document
 
-
 2004-05-27 14:35 UTC-0400 Alejandro de Garate <alex_degarate@hotmail.com>
 
   + doc/es/codestyl.txt
@@ -217096,14 +217172,12 @@ NOTE:
   + doc/es/hb_vm.txt
     + Added VM API Document
 
-
 2004-05-24 22:37 UTC-0400 Alejandro de Garate <alex_degarate@hotmail.com>
   * doc/codestyl.txt
     * Added Documentation item
 
   + doc/es/codestyl.txt
     + Documented code style
-
 
 2004-05-23 16:55 UTC+0300 Chen Kedem <niki@synel.co.il>
 
@@ -217119,7 +217193,6 @@ NOTE:
    * source/compiler/harbour.l
       * modified to compile correctly with flex version 2.5.31
       (IMHO it is m4 preprocessor bug)
-
 
 2004-05-21 13:30 UTC+0300 Alexander Kresin <alex@belacy.belgorod.su>
   * source/rdd/dbf1.c
@@ -217165,7 +217238,6 @@ NOTE:
   * source/codepage/cdpsrwin.c
     * Few lines are replaced with HB_CODEPAGE_INIT( <id> ), as was suggested by
       Ilias Lazaridis
-
 
 2004-05-19 13:25 UTC+0100 Ryszard Glab <rglab@imid.med.pl>
 
@@ -217223,7 +217295,6 @@ NOTE:
 
    * source/rtl/persist.prg
       * fixed to not use xBase extensions
-
 
 2004-05-13 11:00 UTC+0100 Ryszard Glab <rglab@imid.med.pl>
 
@@ -217712,7 +217783,6 @@ NOTE:
        to compile on linux run ./lincompile.sh
        This was done in respect to users that want to use harbour
 
-
 2004-04-02 16:25 UTC+0100 Ryszard Glab <rglab@imid.med.pl>
    * source/compiler/gencli.c
       * fixed warnings
@@ -217733,7 +217803,6 @@ NOTE:
 
    * source/rtl/set.c
       *hb_set.HB_SET_DIRSEPARATOR defaults to '/' on Unix
-
 
 2004-04-02 13:15 UTC+0100 Ryszard Glab <rglab@imid.med.pl>
    * include/hbexpra.c
@@ -217780,7 +217849,6 @@ NOTE:
 
    * source/compiler/hbusage.c
       * fixed typo for -ks switch
-
 
 2004-04-01 09:09 UTC+0100 Viktor Szakats (vszakats.net/harbour)
 
@@ -217897,7 +217965,6 @@ NOTE:
 
    * source/pp/ppcore.c
       * fixed bug introduced with my previous commit
-
 
 2004-03-18 12:45 UTC+0100 Ryszard Glab <rglab@imid.med.pl>
    * include/hberrors.h
@@ -219027,7 +219094,6 @@ NOTE:
        ! possible memory leak fixed
        * small improvment in balancing
 
-
 2003-11-10 13:20 UTC+0100 Maurilio Longo <maurilio.longo@libero.it>
    * contrib/btree/hb_btree.c
      + added _CLIPDEFS_H define to let it compile on OS/2 GCC
@@ -219058,7 +219124,6 @@ NOTE:
       * fixed optimalization of far jumps
       + added a new switch -kJ to disable jump optimalization and
         NOOP pcode removal (optimalization is enabled by default)
-
 
 2003-11-09 00:50 UTC+0300 Alexander Kresin <alex@belacy.belgorod.su>
   * source/pp/pptable.c
@@ -219333,7 +219398,6 @@ NOTE:
 
     * source/vm/macro.c
     * fixed to link correctly with WATCOM linker
-
 
 2003-10-23 10:30 UTC+0300 Alexander Kresin <alex@belacy.belgorod.su>
   * source/rtl/strcase.c
@@ -220583,8 +220647,6 @@ All this changes (except Ron's PP) are my work borrowed from xHarbour.
   * source/rtl/pushbtn.prg
     ! sync with xHarbour.
 
-
-
 2003-05-28 13:00 UTC-0400 David G. Holm <dholm@jsd-llc.com>
   * contrib/rdd_ads/ads1.c
   * contrib/rdd_ads/adsfunc.c
@@ -221137,7 +221199,6 @@ All this changes (except Ron's PP) are my work borrowed from xHarbour.
   * rdd/dbcmd.c changed 1 type casting BYTE * to char *
     added one type casting to BYTE *
 
-
 2003-02-10 16:00 UTC-0500 David G. Holm <dholm@jsd-llc.com>
   * source/rtl/filesys.c
    ! I missed one place where the X__WIN32__ guard needs to be used
@@ -221240,7 +221301,6 @@ All this changes (except Ron's PP) are my work borrowed from xHarbour.
 
   * include/hblang.ch
       + added constant definitions accessing language specific string via HB_LANG_MESSAGE()
-
 
 2002-11-01 16:20 UTC-0300 Walter Negro <anegro@overnet.com.ar>
   * include/hbexprb.c
@@ -221562,6 +221622,7 @@ All this changes (except Ron's PP) are my work borrowed from xHarbour.
 2002-11-07 22:05 UTC-0300 Luiz Rafael Culik <culikr@uol.com.br>
   *source/rtl/alert.prg
   ! due an little mistake i`ve posted xharbour code, i`ve reverted back to version 1.38 and applyed the patch
+
 2002-11-07 08:30 UTC-0300 Luiz Rafael Culik <culikr@uol.com.br>
   * source/rtl/alert.prg
     ! minor fix to my change from yesterday
@@ -221991,7 +222052,6 @@ All this changes (except Ron's PP) are my work borrowed from xHarbour.
          new dbInfo.ch, and included this in ord.ch and hbapirdd.h
    * include/hbapirdd.h
       * removed the redundancies, included dbinfo.ch and dbstruct.ch
-
 
 2002-10-12 19:00 UTC-0300 Luiz Rafael Culik <culikr@uol.com.br>
    * contrib/mysql/mysql.c
@@ -223216,7 +223276,6 @@ All this changes (except Ron's PP) are my work borrowed from xHarbour.
    + make_vc.bat  (ok)
    + makefile.vc
 
-
 2002-05-20 14:55 UTC+0300 Alexander Kresin <alex@belacy.belgorod.su>
   * contrib/rdd_ads/ads1.c
     ! Bug fixed in adsSysName() for that case when file isn't opened yet in
@@ -223359,7 +223418,6 @@ All this changes (except Ron's PP) are my work borrowed from xHarbour.
    * contrib/libct/tests/Makefile
      * fix of a bug in RANGEREPL() and RANGEREM(): return string too long,
        reported by Guenther Steiner <byte-one@aon.at>
-
 
 2002-05-04 17:47 UTC-0300 Horacio Roldan <harbour_ar@yahoo.com.ar>
    * source\rdd\dbcmd.c
@@ -224189,7 +224247,6 @@ All this changes (except Ron's PP) are my work borrowed from xHarbour.
   * .cvsignore
     + Added freebsd and freebsd/* to the CVS ignore list.
 
-
 2002-02-27 16:30 UTC-0500 David G. Holm <dholm@jsd-llc.com>
   * contrib/Makefile
     - Removed apollo from the w32 build path, because it now requires
@@ -224947,7 +225004,6 @@ All this changes (except Ron's PP) are my work borrowed from xHarbour.
       *makefile file for ziparchive.lib(MT and standartone
     *contrib/hbzlib/zipnew.cpp
       * All calls to hb_itemArrayPut() replaced with hb_arraySet()
-
 
 2002-01-25 21:35 UTC+0300 Alexander Kresin <alex@belacy.belgorod.su>
   * source/rdd/dbfntx/dbfntx1.c
@@ -226078,7 +226134,6 @@ All this changes (except Ron's PP) are my work borrowed from xHarbour.
    * source/vm/cmdarg.c
      * hb_cmdargInit() declared as HB_EXPORT
 
-
 2001-12-20 11:20 UTC+0100 Antonio Linares <alinares@fivetech.com>
    * include/hbdefs.h
      + HB_EXPORT definition added. All public functions are HB_EXPORT now
@@ -226918,7 +226973,6 @@ e.vc
 
    * contrib/rdd_ads/ads1.c
       * added possible error msg to a comment
-
 
 2001-11-29 14:45 UTC-0500 David G. Holm <dholm@jsd-llc.com>
 
@@ -229221,7 +229275,6 @@ e.vc
         * fixed bug when HB_INLINE is interpreted as an identifier
         (-ki option)
 
-
 2001-08-07 01:10 UTC-0800 Ron Pinkas <ron@profit-master.com>
    + doc/en/clipper.txt
      + New file describing Harbour features that are different from Clipper.
@@ -229830,7 +229883,6 @@ e.vc
     makefile.vc
     source/rtl/makefile
       +added checkbox to dependency list
-
 
 2001-07-20 22:45 UTC-0800 Ron Pinkas <ron@profit-master.com>
   * include/hbexpra.c
@@ -230577,7 +230629,6 @@ e.vc
      ! Fixed bugs with record appending, reported by John M. S. Chiang
      ! ntxOrderListFocus() corrected
 
-
 2001-06-18 14:35 UTC-0400 David G. Holm <dholm@jsd-llc.com>
 
   * doc/class_tp.txt
@@ -230973,7 +231024,6 @@ e.vc
       Alexander S.Kresin <alex@belacy.belgorod.su> (I somehow
       managed to overlook these files in my earlier update).
 
-
 2001-06-04 17:45 UTC-0400 David G. Holm <dholm@jsd-llc.com>
 
   * contrib/libmisc/dbftools.c
@@ -231016,7 +231066,6 @@ e.vc
 2001-06-03 09:35 UTC+1 JFL (mafact) <jfl@mafact.com>
    * harbour/source/vm/Classe.c
      * Temporary disabled scoping for rel. 0.37 !
-
 
 2001-06-01 10:30 UTC-0800 Ron Pinkas <ron@profit-master.com>
    * contrib/dot/pp.prg
@@ -231870,7 +231919,6 @@ contrib/hbzlib/doc/zipnew.txt
   * include/hbclass.ch
     + EXPORT: same as EXPORTED:  for classy compatibility
 
-
 2001-05-08 21:30 UTC-0400 David G. Holm <dholm@jsd-llc.com>
 
   * source/rtl/dbdelim.c
@@ -231995,7 +232043,6 @@ contrib/hbzlib/doc/zipnew.txt
         *added some code to test compilation of macro expressions
         *added HB_CLIPPER_COMPATIBLE to correctly report errors with
         Harbour(flex)
-
 
 2001-05-03 07:30 UTC-0800 Ron Pinkas <ron@profit-master.com>
    * source/pp/ppcore.c
@@ -232969,7 +233016,6 @@ contrib/hbzlib/doc/zipnew.txt
    * contrib/rdd_ads/adsfunc.c
       * rewrote adsGetKeyCount to walk the scope by hand
 
-
 2001-04-03 21:00 UTC-0400 David G. Holm <dholm@jsd-llc.com>
 
   * contrib/libmisc/fileread.prg
@@ -233473,7 +233519,6 @@ NOTE: there is no hb_gcLockItem/hb_gcUnlockItem functions - please remove
    *harbour/include/hb_class.ch
     * Reset :Class within the control of Class(y) define
       so as anyone can disable it as needed.
-
 
 2001-02-28 00:05 UTC-0800 Ron Pinkas <ron@profit-master.com>
    * source/rtl/filesys.c
@@ -234448,8 +234493,6 @@ NOTE: there is no hb_gcLockItem/hb_gcUnlockItem functions - please remove
    *harbour/source/rtl/tobject.prg
     * Clean the ::Class reference wich does'nt work
 
-
-
 2001-01-17 21:45 UTC+0100 Ryszard Glab <rglab@imid.med.pl>
 
     *source/vm.estack.c
@@ -234467,7 +234510,6 @@ NOTE: there is no hb_gcLockItem/hb_gcUnlockItem functions - please remove
      *All minor type casting for VC++
     *harbour/source/rtl/tobject.prg
      *code re-aligned (no modif)
-
 
 2001-01-14 15:15 UTC+0100 Ryszard Glab <rglab@imid.med.pl>
 
@@ -234555,7 +234597,6 @@ NOTE: there is no hb_gcLockItem/hb_gcUnlockItem functions - please remove
     *source/vm/memvars.c
         *fixed access of uninitialized memvar values
         (thanks to shashkov@orel.ru)
-
 
 2001-01-08 17:45 UTC-0800 Ron Pinkas <ron@profit-master.com>
    * source/pp/ppcore.c
@@ -234660,7 +234701,6 @@ NOTE: there is no hb_gcLockItem/hb_gcUnlockItem functions - please remove
 
    * harbour/source/rdd/workarea.c
       * fixed dbEval to not Go Top when a While expression is passed
-
 
 2000-12-28 20:50 UTC-0800 Ron Pinkas <ron@profit-master.com>
    * source/vm/eval.c
@@ -235164,7 +235204,6 @@ NOTE! some modules still use a direct access to the eval stack
    * source/compiler/harbour.c
      * added missing parenthesis giving a warning error with VC++
 
-
 2000-11-23 13:15 UTC-0800 Ron Pinkas <ron@profit-master.com>
    * source/rtl/idle.c
      + Added HB_IDLE_RESET() and logic to reset Idle Processing upon such explicit request.
@@ -235228,7 +235267,6 @@ NOTE! some modules still use a direct access to the eval stack
      * One possible PHB_ITEM use after stack realloc.. fixed (thkx Antonio)
    * source/vm/arrayshb.c
      * One possible PHB_ITEM use after stack realloc.. fixed (thkx Antonio)
-
 
 2000-11-21 13:40 UTC-0400 David G. Holm <dholm@jsd-llc.com>
    * source/rtl/idle.c
@@ -235328,7 +235366,6 @@ NOTE! some modules still use a direct access to the eval stack
          harder to trap errors down the road.
          I will revert this to return NIL later after testing if the group desires
 
-
 2000-11-13 20:25 UTC+0100 Ryszard Glab <rglab@imid.med.pl>
 
     *include/hbexpra.c
@@ -235336,7 +235373,6 @@ NOTE! some modules still use a direct access to the eval stack
     *source/compiler/harbour.y
     *source/compiler/harbour.sly
         *fixed bug when FOR/TO/STEP (expr) is used
-
 
 2000-11-12 15:20 UTC+0100 Ryszard Glab <rglab@imid.med.pl>
 
@@ -235432,7 +235468,6 @@ NOTE! some modules still use a direct access to the eval stack
    * source/rdd/workarea.c
       * added commented-out OrderInfo; waiting for agreement on how to implement it
 
-
 2000-11-08 18:25 UTC+0100 Ryszard Glab <rglab@imid.med.pl>
 
     *source/vm/macro.c
@@ -235461,7 +235496,6 @@ NOTE! some modules still use a direct access to the eval stack
         * fixed the order of memory deallocations done in the garbage
           collector (this will fix many random core dumps/GPF's)
         * removed unnecessary reference counter inc/dec operations
-
 
 2000-11-07 22:50 UTC-0800 Ron Pinkas <ron@profit-master.com>
    * include/hberrors.h
@@ -235615,7 +235649,6 @@ NOTE! some modules still use a direct access to the eval stack
           list - it is created in __GET/__GETA now
           NOTE: This is how Clipper works (no variable names conflicts)
           This will break current Simplex implementation !!!
-
 
 2000-11-03 16:05 UTC-0800 Ron Pinkas <ron@profit-master.com>
    * source/pp/pptable.c
@@ -235928,7 +235961,6 @@ NOTE! some modules still use a direct access to the eval stack
     * include/hbclass.ch
       * Minor typo's corrected as John's indication
 
-
 2000-10-17 11:35 UTC+0800 Ron Pinkas <ron@profit-master.com>
     * contrib/dot/pp.prg
       ! Fixed few more associations within NextExp()
@@ -236015,7 +236047,6 @@ NOTE! some modules still use a direct access to the eval stack
          Forced to Go Bottom instead, to stay compatible with standard behavior.
    * source/rdd/workarea.c
       * added a TODO note to review questionable code in hb_waSkipFilter
-
 
 2000-10-12 23:50 UTC-0400 David G. Holm <dholm@jsd-llc.com>
    * include/hbver.h
@@ -236186,7 +236217,6 @@ NOTE! some modules still use a direct access to the eval stack
        to control the autoinit (see previous addons)
    * source/vm/classes.c
      * Scoping error when scoped var where used from inline
-
 
 2000-10-02 13:00 UTC+0800 Ron Pinkas <ron@profit-master.com>
    * source/compiler/hbpcode.c
@@ -236830,7 +236860,6 @@ tion/deletion
   + tests/Makefile
   + tests/newrdd.prg
     + Test file for new DBF RDD.
-
 
 2000-08-28 17:00 UTC+0800 Ron Pinkas <ron@profit-master.com>
    * source/compiler/harbour.y
@@ -237714,7 +237743,6 @@ NOTE:
 *contrib/hbzlib/makefile.bc
     *updated to reflect the new files names
 
-
 2000-07-30 17:30 UTC+0800 Ron Pinkas <ron@profit-master.com>
   + source/macro/macro.slx
   + source/macro/macroslx.c
@@ -237961,7 +237989,6 @@ NOTE:
     *source/vm/classes.c
         * fixed unused variable and unused function warnings
         (reported with GCC)
-
 
 2000-07-28 06:30 UTC+0800 Ron Pinkas <ron@profit-master.com>
    + doc/simplex.txt
@@ -238585,6 +238612,7 @@ NOTE:
      *Added an missing ";" to a function declaration
   *contrib/hbzlib/makefile.bc
      *Changes to process hbzlib.dll insted of zlib.dll
+
 2000-07-12 10:25 UTC+0100 Ryszard Glab <rglab@imid.med.pl>
 
     *source/common/hash.c
@@ -238595,7 +238623,6 @@ NOTE:
 
     *tests/keywords.prg
         * updated with few additional tests
-
 
 2000-07-12 08:46 UTC+0100 Viktor Szakats (vszakats.net/harbour)
 
@@ -239240,7 +239267,6 @@ NOTICE: static HB_ITEM structures cannot be initialized with hb_itemClear()
     *source/rtl/tobject.prg
      ! Minor reformating
 
-
 2000-06-22 19:30 UTC+0100 Ryszard Glab <rglab@imid.med.pl>
 
     *source/vm/memvars.c
@@ -239251,7 +239277,6 @@ NOTICE: static HB_ITEM structures cannot be initialized with hb_itemClear()
     *source/rtl/gtcrs/kbdcrs.c
     *source/rtl/gtsln/kbsln.c
         *fixed after latest changes
-
 
 2000-06-22 03:30 UTC-0800 Ron Pinkas <Ron@Profit-Master.com>
    * include/hbclass.ch

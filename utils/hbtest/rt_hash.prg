@@ -73,9 +73,9 @@ PROCEDURE Main_HASH()
    HBTEST THStrKeys()                                    IS '"a"=1,"A"=2,"a "=3,""=4,"'+ Chr( 0 ) + '"=5/5'
    HBTEST THPtrKeys()                                    IS "3/4/2/NPDC"
    HBTEST THNaNKey()                                     IS "3/a/b/x/.T./1=a,2=b,NaN=x"
-   IF hbtest_Int64()
-      HBTEST THBigIntKey()                               IS "2/a/b/.F./.T."
-   ENDIF
+#ifdef __INT64BIT__
+   HBTEST THBigIntKey()                                  IS "2/a/b/.F./.T."
+#endif
 
    /* positional access */
    HBTEST THPos()                                        IS 'b/3/10/{b,2}/3/0/"a"=10,"c"=3'
@@ -355,6 +355,8 @@ STATIC FUNCTION THNaNKey()
 
 /* integer and double keys are equal only when they have exactly the same
    value, 2^53 + 1 converted to double gives 2^53 */
+#ifdef __INT64BIT__
+
 STATIC FUNCTION THBigIntKey()
 
    LOCAL h := { => }, nInt := 1, nDbl, n
@@ -369,6 +371,8 @@ STATIC FUNCTION THBigIntKey()
 
    RETURN hb_ntos( Len( h ) ) + "/" + h[ nInt ] + "/" + h[ nInt - 1 ] + "/" + ;
           V2S( hb_HHasKey( h, nInt + 1 ) ) + "/" + V2S( hb_HHasKey( h, nDbl ) )
+
+#endif
 
 STATIC FUNCTION THPtrKeys()
 

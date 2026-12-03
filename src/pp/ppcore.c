@@ -5721,6 +5721,10 @@ void hb_pp_initDynDefines( PHB_PP_STATE pState, HB_BOOL fArchDefs )
       hb_pp_addDefine( pState, "__ARCH64BIT__", szResult );
 #endif
 
+#if defined( HB_I64_MAX )
+      hb_pp_addDefine( pState, "__INT64BIT__", szResult );
+#endif
+
 #if defined( HB_LITTLE_ENDIAN )
       hb_pp_addDefine( pState, "__LITTLE_ENDIAN__", szResult );
 #elif defined( HB_BIG_ENDIAN )
@@ -5733,14 +5737,6 @@ void hb_pp_initDynDefines( PHB_PP_STATE pState, HB_BOOL fArchDefs )
 #if defined( __HARBOUR__ )
    hb_snprintf( szResult, sizeof( szResult ), "0x%02X%02X%02X", HB_VER_MAJOR & 0xFF, HB_VER_MINOR & 0xFF, HB_VER_RELEASE & 0xFF );
    hb_pp_addDefine( pState, "__HARBOUR__", szResult );
-#endif
-
-   /* compiler and preprocessor support 64-bit integer numbers, without
-    * them bigger integer constants are stored as floating point numbers
-    * and cannot be used in #if expressions and CASE of SWITCH statement.
-    * It's not architecture define, it describes the compiler itself. */
-#if HB_VMLONG_MAX > 2147483647L
-   hb_pp_addDefine( pState, "__HB_INT64__", NULL );
 #endif
 
    /* __DATE__ */

@@ -71,6 +71,10 @@
 /* Don't change the position of this #include. */
 #include "rt_vars.ch"
 
+#ifdef __HARBOUR__
+   #include "hbver.ch"
+#endif
+
 #define TEST_RESULT_COL1_WIDTH  1
 #define TEST_RESULT_COL2_WIDTH  20
 #define TEST_RESULT_COL3_WIDTH  40
@@ -347,15 +351,26 @@ STATIC PROCEDURE TEST_BEGIN( cParam )
       OutMsg( s_nFhnd, "WARNING: Test .dbf could not be created. Related tests will be skipped." + hb_eol() )
    ENDIF
 
-   RETURN
-
 #ifdef __HARBOUR__
-/* HVM supports 64-bit integer numbers, tests which check results of
-   64-bit integer arithmetic use it, the code which cannot be compiled
-   without 64-bit integer numbers is guarded by __HB_INT64__ macro */
-FUNCTION hbtest_Int64()
-   RETURN hb_bitShift( 1, 62 ) != 0
+   #ifdef __INT64BIT__
+      IF hb_Version( HB_VERSION_INTWIDTH ) < 64
+         OutMsg( s_nFhnd, "WARNING: Possible mismatch between Harbour compiler and runtime libs." + hb_eol() )
+         OutMsg( s_nFhnd, "         Runtime HB_MAXINT is " + ;
+                          hb_ntos( hb_Version( HB_VERSION_INTWIDTH ) ) + ;
+                          "-bit, compiler emits 64-bit integers." + hb_eol() )
+      ENDIF
+   #else
+      IF hb_Version( HB_VERSION_INTWIDTH ) >= 64
+         OutMsg( s_nFhnd, "WARNING: Possible mismatch between Harbour compiler and runtime libs." + hb_eol() )
+         OutMsg( s_nFhnd, "         Runtime HB_MAXINT is " + ;
+                          hb_ntos( hb_Version( HB_VERSION_INTWIDTH ) ) + ;
+                          "-bit, compiler emits 32-bit integers" + hb_eol() + ;
+                          "         or is older than the source tree." )
+      ENDIF
+   #endif
 #endif
+
+   RETURN
 
 FUNCTION TEST_DBFAvail()
    RETURN s_lDBFAvail
