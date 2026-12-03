@@ -647,6 +647,10 @@ PROCEDURE Main_HVMA()
    HBTEST THVMSwitch( -2147483648 )               IS "int32min"
    HBTEST THVMSwitch( 2147483648 )                IS "other"
    HBTEST THVMSwitch( -9223372036854775807 - 1 )  IS "min"
+#else
+   /* without 64-bit integers -2147483648 is a floating point number,
+      the minimal 32-bit integer has to be calculated */
+   HBTEST THVMSwitch( -2147483647 - 1 )           IS "int32min"
 #endif
 
    /* integer constants in functions (-gc3 uses special functions for them)
@@ -726,6 +730,9 @@ STATIC FUNCTION THVMSwitch( xValue )
       RETURN "int32min"
    CASE -9223372036854775807 - 1
       RETURN "min"
+#else
+   CASE -2147483647 - 1
+      RETURN "int32min"
 #endif
    CASE "a"
       RETURN "str"

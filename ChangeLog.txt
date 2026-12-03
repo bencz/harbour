@@ -7,6 +7,23 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-03 16:30 UTC-0300 Alexandre Bencz
+  * utils/hbtest/hbtest.prg
+    ! added missing EOL after the warning about compiler and runtime
+      mismatch
+
+  * utils/hbtest/rt_hvma.prg
+    + without 64-bit integers SWITCH is tested with the minimal 32-bit
+      integer calculated as -2147483647 - 1, -2147483648 is a floating
+      point number there
+
+  * utils/hbtest/rt_trans.prg
+    ! fixed Transform() tests of 1234567890123456789 when __INT64BIT__
+      is not defined but the compiler has 64-bit integers, e.g. in core
+      cross builds which remove it with -undef:.ARCH., such number is
+      an integer then and runtime with 64-bit integers prints it exactly,
+      both results are accepted
+
 2026-12-02 16:04 UTC+0200 Aleksander Czajczynski (hb fki.pl)
   * include/hbver.ch
     + add new HB_VERSION_INTWIDTH constant
