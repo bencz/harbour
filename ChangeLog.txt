@@ -7,6 +7,24 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-09 11:25 UTC-0300 Alexandre Bencz
+  * src/rdd/dbfcdx/dbfcdx1.c
+    ! fixed ordCustom( <order>,, .F. ) which could not reset custom flag.
+      In DBFCDX custom orders are templates with multiple keys per record
+      (COMIX compatibility) and template orders refused the change, so
+      custom flag could be only set. Now in DBFCDX Template and MultiKey
+      flags follow custom flag in both directions.
+      In SIXCDX ordCustom( .T. ) also set Template and MultiKey flags, so
+      the order stayed custom until it was reopened. Now Template is set
+      only for template key expressions (sxChar(), sxDate(), sxNum(),
+      sxLog()) like when the order is open, and such orders still cannot
+      be changed to non custom ones. MultiKey is not set (SIx3 does not
+      support it). In SIXCDX ordKeyAdd() with explicit key value for
+      other custom orders uses key expression also before reopening.
+
+  * utils/hbtest/rt_misc.prg
+    + added tests for ordCustom() in DBFNTX, DBFCDX, DBFNSX and SIXCDX
+
 2026-12-09 11:19 UTC-0300 Alexandre Bencz
   * src/rdd/dbfcdx/dbfcdx1.c
   * src/rdd/dbfnsx/dbfnsx1.c

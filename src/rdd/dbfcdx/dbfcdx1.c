@@ -8074,6 +8074,17 @@ static HB_ERRCODE hb_cdxOrderDestroy( CDXAREAP pArea, LPDBORDERINFO pOrderInfo )
    return HB_SUCCESS;
 }
 
+/* Custom flag of order can be changed by DBOI_CUSTOM. In SIX3 compatible
+ * SIXCDX orders with template key expression stay custom. In DBFCDX
+ * Template and MultiKey flags are set together with custom flag (COMIX
+ * compatibility) so they cannot block resetting it.
+ */
+#if defined( HB_SIXCDX )
+#  define HB_CDX_CUSTOMCHG( pTag )  ( ! ( pTag )->Template )
+#else
+#  define HB_CDX_CUSTOMCHG( pTag )  HB_TRUE
+#endif
+
 /* ( DBENTRYP_SVOI )  hb_cdxOrderInfo */
 /*
  * Provides information about order management.
@@ -8610,7 +8621,7 @@ static HB_ERRCODE hb_cdxOrderInfo( CDXAREAP pArea, HB_USHORT uiIndex, LPDBORDERI
          break;
 
       case DBOI_CUSTOM:
-         if( pTag && ! pTag->Template &&
+         if( pTag && HB_CDX_CUSTOMCHG( pTag ) &&
              ( hb_itemType( pInfo->itmNewVal ) & HB_IT_LOGICAL ) )
          {
             HB_BOOL fNewVal = hb_itemGetL( pInfo->itmNewVal );
@@ -8618,18 +8629,22 @@ static HB_ERRCODE hb_cdxOrderInfo( CDXAREAP pArea, HB_USHORT uiIndex, LPDBORDERI
             {
                if( hb_cdxIndexLockWrite( pTag->pIndex ) )
                {
-                  if( ! pTag->Template && ( pTag->Custom ? ! fNewVal : fNewVal ) )
+                  if( HB_CDX_CUSTOMCHG( pTag ) &&
+                      ( pTag->Custom ? ! fNewVal : fNewVal ) )
                   {
                      pTag->Custom = fNewVal;
                      pTag->Partial = HB_TRUE;
                      pTag->ChgOnly = HB_FALSE;
                      pTag->TagChanged = HB_TRUE;
-                     /* This is a hacks to emulate both SIX3 and COMIX behavior
-                      * which should be cleaned. I intentionally not used
-                      * HB_SIXCDX macro here [druzus]
+                     /* Template (and in COMIX compatible DBFCDX also
+                      * MultiKey) flag follows custom flag like when
+                      * the order is open
                       */
-                     if( pTag->Custom )
-                        pTag->Template = pTag->MultiKey = HB_TRUE;
+#if defined( HB_SIXCDX )
+                     pTag->Template = fNewVal && hb_cdxIsTemplateFunc( pTag->KeyExpr );
+#else
+                     pTag->Template = pTag->MultiKey = fNewVal;
+#endif
                   }
                   hb_cdxIndexUnLockWrite( pTag->pIndex );
                }

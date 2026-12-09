@@ -1134,6 +1134,12 @@ PROCEDURE Main_MISC()
    HBTEST TBagClear( "DBFNSX" )              IS "F/T/F/0/F/1/T/0"
    HBTEST TBagClear( "SIXCDX" )              IS "F/T/F/0/F/1/T/0"
 
+   /* ordCustom() sets and resets custom flag, also after reopening */
+   HBTEST TOrdCustom( "DBFNTX" )             IS "F/T/F/F/T/F/F"
+   HBTEST TOrdCustom( "DBFCDX" )             IS "F/T/F/F/T/F/F"
+   HBTEST TOrdCustom( "DBFNSX" )             IS "F/T/F/F/T/F/F"
+   HBTEST TOrdCustom( "SIXCDX" )             IS "F/T/F/F/T/F/F"
+
    /* TOTAL with NEXT and RECORD scopes */
    HBTEST TTotal( 0, 0 )                     IS "A3 B12 C6"
    HBTEST TTotal( 1, 3 )                     IS "A3 B3"
@@ -1221,6 +1227,47 @@ STATIC FUNCTION TBagClear( cRDD )
    FErase( "_hbbagc1.cdx" )
    FErase( "_hbbagc1.nsx" )
    FErase( "_hbbagc1.ntx" )
+   dbSelectArea( nArea )
+
+   RETURN cResult
+
+/* custom flag of new order, after ordCustom( .T. ), ordCustom( .F. ) and
+   reopening, then the same for order created as custom */
+STATIC FUNCTION TOrdCustom( cRDD )
+
+   LOCAL nArea := Select(), cResult := "", lCustom
+
+   FErase( "_hbcust.dbf" )
+   FErase( "_hbcust1.cdx" )
+   FErase( "_hbcust1.nsx" )
+   FErase( "_hbcust1.ntx" )
+   dbCreate( "_hbcust", { { "N", "N", 5, 0 } }, cRDD )
+   USE _hbcust VIA ( cRDD ) NEW EXCLUSIVE
+   dbAppend()
+   FIELD->N := 1
+   FOR EACH lCustom IN { .F., .T. }
+      IF lCustom
+         INDEX ON FIELD->N TAG T1 TO _hbcust1 CUSTOM
+      ELSE
+         INDEX ON FIELD->N TAG T1 TO _hbcust1
+      ENDIF
+      cResult += iif( ordCustom( 1 ), "T", "F" ) + "/"
+      IF ! lCustom
+         ordCustom( 1, , .T. )
+         cResult += iif( ordCustom( 1 ), "T", "F" ) + "/"
+      ENDIF
+      ordCustom( 1, , .F. )
+      cResult += iif( ordCustom( 1 ), "T", "F" ) + "/"
+      ordListClear()
+      ordListAdd( "_hbcust1" )
+      cResult += iif( ordCustom( 1 ), "T", "F" ) + iif( lCustom, "", "/" )
+      ordListClear()
+      FErase( "_hbcust1.cdx" )
+      FErase( "_hbcust1.nsx" )
+      FErase( "_hbcust1.ntx" )
+   NEXT
+   dbCloseArea()
+   FErase( "_hbcust.dbf" )
    dbSelectArea( nArea )
 
    RETURN cResult
