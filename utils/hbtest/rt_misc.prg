@@ -1128,6 +1128,12 @@ PROCEDURE Main_MISC()
    HBTEST TScopeBlock( "DBFNTX" )            IS "3/8/1"
    HBTEST TScopeBlock( "DBFNSX" )            IS "3/8/1"
 
+   /* ordBagClear() returns .T. only when the order bag was closed */
+   HBTEST TBagClear( "DBFNTX" )              IS "F/T/F/0"
+   HBTEST TBagClear( "DBFCDX" )              IS "F/T/F/0/F/1/T/0"
+   HBTEST TBagClear( "DBFNSX" )              IS "F/T/F/0/F/1/T/0"
+   HBTEST TBagClear( "SIXCDX" )              IS "F/T/F/0/F/1/T/0"
+
    /* TOTAL with NEXT and RECORD scopes */
    HBTEST TTotal( 0, 0 )                     IS "A3 B12 C6"
    HBTEST TTotal( 1, 3 )                     IS "A3 B3"
@@ -1174,6 +1180,60 @@ PROCEDURE Main_MISC()
 #ifndef HB_CLP_STRICT
 REQUEST DBFCDX
 REQUEST DBFNSX
+REQUEST SIXCDX
+
+/* results of ordBagClear() for not open order bag, open one, the same
+   one again and structural one (which is not closed when it's open
+   automatically, but it's closed with SET AUTOPEN OFF), and the number
+   of orders after them */
+STATIC FUNCTION TBagClear( cRDD )
+
+   LOCAL nArea := Select(), cResult, lAutOpen
+
+   FErase( "_hbbagc.dbf" )
+   FErase( "_hbbagc.cdx" )
+   FErase( "_hbbagc.nsx" )
+   FErase( "_hbbagc1.cdx" )
+   FErase( "_hbbagc1.nsx" )
+   FErase( "_hbbagc1.ntx" )
+   dbCreate( "_hbbagc", { { "N", "N", 5, 0 } }, cRDD )
+   USE _hbbagc VIA ( cRDD ) NEW EXCLUSIVE
+   dbAppend()
+   FIELD->N := 1
+   INDEX ON FIELD->N TAG T1 TO _hbbagc1
+   cResult := iif( ordBagClear( "_hbbagnx" ), "T", "F" ) + "/" + ;
+              iif( ordBagClear( "_hbbagc1" ), "T", "F" ) + "/" + ;
+              iif( ordBagClear( "_hbbagc1" ), "T", "F" ) + "/" + ;
+              hb_ntos( TOrdCount() )
+   IF !( cRDD == "DBFNTX" )
+      INDEX ON FIELD->N TAG T2
+      cResult += "/" + iif( ordBagClear( "_hbbagc" ), "T", "F" ) + "/" + ;
+                 hb_ntos( TOrdCount() )
+      lAutOpen := Set( _SET_AUTOPEN, .F. )
+      cResult += "/" + iif( ordBagClear( "_hbbagc" ), "T", "F" ) + "/" + ;
+                 hb_ntos( TOrdCount() )
+      Set( _SET_AUTOPEN, lAutOpen )
+   ENDIF
+   dbCloseArea()
+   FErase( "_hbbagc.dbf" )
+   FErase( "_hbbagc.cdx" )
+   FErase( "_hbbagc.nsx" )
+   FErase( "_hbbagc1.cdx" )
+   FErase( "_hbbagc1.nsx" )
+   FErase( "_hbbagc1.ntx" )
+   dbSelectArea( nArea )
+
+   RETURN cResult
+
+STATIC FUNCTION TOrdCount()
+
+   LOCAL n := 0
+
+   DO WHILE ! Empty( ordName( n + 1 ) )
+      n++
+   ENDDO
+
+   RETURN n
 
 /* number of EVAL block calls during ordCreate() executed after
    REINDEX EVAL with index and without indexes */

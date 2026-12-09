@@ -7,6 +7,20 @@
    Entries may not always be in chronological/commit order.
    See license at the end of file. */
 
+2026-12-09 11:19 UTC-0300 Alexandre Bencz
+  * src/rdd/dbfcdx/dbfcdx1.c
+  * src/rdd/dbfnsx/dbfnsx1.c
+  * src/rdd/dbfntx/dbfntx1.c
+    ! fixed ordBagClear() which returned .T. when nothing was closed: for
+      order bag which is not open, for the same bag cleared again and for
+      structural bag open automatically which these RDDs do not close.
+      Now OrderListDelete() method fails when no order bag was closed,
+      like in RDDADS. It also fixes sx_ClearOrder() and sx_KillTag()
+      which erased still open structural index on POSIX systems.
+
+  * utils/hbtest/rt_misc.prg
+    + added tests for ordBagClear() in DBFNTX, DBFCDX, DBFNSX and SIXCDX
+
 2026-12-03 16:30 UTC-0300 Alexandre Bencz
   * utils/hbtest/hbtest.prg
     ! added missing EOL after the warning about compiler and runtime

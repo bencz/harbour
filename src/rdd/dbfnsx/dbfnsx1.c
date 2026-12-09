@@ -8124,8 +8124,11 @@ static HB_ERRCODE hb_nsxOrderListDelete( NSXAREAP pArea, LPDBORDERINFO pOrderInf
          }
          pIndexPtr = &( *pIndexPtr )->pNext;
       }
+      return HB_SUCCESS;
    }
-   return HB_SUCCESS;
+   /* the order bag is not open or it is structural bag which is not
+      closed, nothing was closed */
+   return HB_FAILURE;
 }
 
 static HB_ERRCODE hb_nsxOrderListFocus( NSXAREAP pArea, LPDBORDERINFO pOrderInfo )
